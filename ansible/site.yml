@@ -1,0 +1,15 @@
+---
+- name: Prepare nodes, install Docker, build the swarm
+  hosts: managers
+  become: true
+  roles:
+    - common
+    - docker
+    - swarm
+
+- name: Create secrets and deploy the Forgejo stack
+  hosts: managers[0]
+  become: true
+  roles:
+    - secrets
+    - stack

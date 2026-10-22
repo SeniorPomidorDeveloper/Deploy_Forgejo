@@ -1,0 +1,13 @@
+---
+swarm_leader: "{{ groups['managers'][0] }}"
+private_ip: "{{ node_ip }}"
+stack_name: forgejo
+forgejo_image: codeberg.org/forgejo/forgejo:15.0.10
+postgres_image: postgres:16-alpine
+redis_image: redis:7-alpine
+forgejo_admin_user: forgejo_admin
+forgejo_admin_email: admin@example.local
+forgejo_http_port: 3000
+forgejo_ssh_port: 2222
+forgejo_root_url: "http://{{ hostvars[swarm_leader].private_ip }}:{{ forgejo_http_port }}/"
+stateful_node: "{{ swarm_leader }}"

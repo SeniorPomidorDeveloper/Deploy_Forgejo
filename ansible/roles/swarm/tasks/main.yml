@@ -1,0 +1,35 @@
+---
+- name: Init swarm on the first manager
+  community.docker.docker_swarm:
+    state: present
+    advertise_addr: "{{ private_ip }}"
+    listen_addr: "{{ private_ip }}:2377"
+  when: inventory_hostname == swarm_leader
+  register: swarm_init
+  no_log: true
+
+- name: Join the other nodes as managers (one at a time)
+  community.docker.docker_swarm:
+    state: join
+    advertise_addr: "{{ private_ip }}"
+    join_token: "{{ hostvars[swarm_leader].swarm_init.swarm_facts.JoinTokens.Manager }}"
+    remote_addrs: ["{{ hostvars[swarm_leader].private_ip }}:2377"]
+  when: inventory_hostname != swarm_leader
+  throttle: 1
+  no_log: true
+
+- name: Collect node list
+  community.docker.docker_swarm_info:
+    nodes: true
+  register: swarm_info
+  when: inventory_hostname == swarm_leader
+
+- name: Check that every inventory host is a Ready manager
+  ansible.builtin.assert:
+    that:
+      - swarm_info.nodes | length == groups['managers'] | length
+      - swarm_info.nodes | selectattr('ManagerStatus', 'defined') | list | length == groups['managers'] | length
+      - swarm_info.nodes | selectattr('Status', 'eq', 'ready') | list | length == groups['managers'] | length
+      - swarm_info.nodes | selectattr('ManagerStatus', 'eq', 'Leader') | list | length == 1
+    quiet: true
+  when: inventory_hostname == swarm_leader

@@ -1,0 +1,4 @@
+.vagrant/
+.vault_pass
+*.retry
+*VBoxHeadless*.log

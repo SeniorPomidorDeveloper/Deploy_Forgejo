@@ -1,0 +1,125 @@
+version: "3.8"
+
+services:
+  forgejo:
+    image: {{ forgejo_image }}
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      FORGEJO__database__DB_TYPE: postgres
+      FORGEJO__database__HOST: db:5432
+      FORGEJO__database__NAME: forgejo
+      FORGEJO__database__USER: forgejo
+      # *_URI settings make Forgejo read the value from the file at runtime;
+      # only the path (not the secret) ends up in app.ini
+      FORGEJO__database__PASSWD_URI: file:/run/secrets/db_password
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__SECRET_KEY_URI: file:/run/secrets/forgejo_secret_key
+      FORGEJO__security__INTERNAL_TOKEN_URI: file:/run/secrets/forgejo_internal_token
+      FORGEJO__oauth2__JWT_SECRET_URI: file:/run/secrets/forgejo_oauth2_jwt_secret
+      FORGEJO__server__LFS_JWT_SECRET_URI: file:/run/secrets/forgejo_lfs_jwt_secret
+      FORGEJO__server__ROOT_URL: {{ forgejo_root_url }}
+      FORGEJO__server__SSH_PORT: "{{ forgejo_ssh_port }}"
+      FORGEJO__cache__ADAPTER: redis
+      FORGEJO__cache__HOST: redis://cache:6379/0
+      FORGEJO__session__PROVIDER: redis
+      FORGEJO__session__PROVIDER_CONFIG: redis://cache:6379/1
+    secrets:
+      - db_password
+      - forgejo_secret_key
+      - forgejo_internal_token
+      - forgejo_oauth2_jwt_secret
+      - forgejo_lfs_jwt_secret
+      - admin_password
+    volumes:
+      - forgejo_data:/data
+    ports:
+      - "{{ forgejo_http_port }}:3000"
+      - "{{ forgejo_ssh_port }}:22"
+    networks:
+      - frontend
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == {{ stateful_node }}
+      restart_policy:
+        condition: any
+
+  db:
+    image: {{ postgres_image }}
+    environment:
+      POSTGRES_USER: forgejo
+      POSTGRES_DB: forgejo
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgejo -d forgejo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == {{ stateful_node }}
+      restart_policy:
+        condition: any
+
+  cache:
+    image: {{ redis_image }}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+networks:
+  frontend:
+    driver: overlay
+    ipam:
+      config:
+        - subnet: 10.10.1.0/24
+  backend:
+    driver: overlay
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.10.2.0/24
+
+volumes:
+  forgejo_data:
+  db_data:
+
+secrets:
+  db_password:
+    external: true
+  forgejo_secret_key:
+    external: true
+  forgejo_internal_token:
+    external: true
+  forgejo_oauth2_jwt_secret:
+    external: true
+  forgejo_lfs_jwt_secret:
+    external: true
+  admin_password:
+    external: true

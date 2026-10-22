@@ -1,0 +1,27 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - chrony
+      - python3-pip
+      - python3-debian
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Make managers resolvable by name
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE swarm nodes"
+    block: |
+      {% for h in groups['managers'] %}
+      {{ hostvars[h].private_ip }} {{ h }}
+      {% endfor %}
+
+- name: Enable time synchronization
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
