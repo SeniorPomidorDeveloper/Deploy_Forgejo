@@ -1,0 +1,41 @@
+scope: bdz-postgres
+name: {{ inventory_hostname }}
+restapi:
+  listen: {{ private_ip }}:8008
+  connect_address: {{ private_ip }}:8008
+  allowlist_include_members: true
+  allowlist: [127.0.0.1]
+etcd3:
+  hosts:
+{% for node in groups['managers'] %}
+    - {{ hostvars[node].node_ip }}:2379
+{% endfor %}
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 5
+    retry_timeout: 10
+    synchronous_mode: quorum
+    synchronous_node_count: 1
+    synchronous_mode_strict: true
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        shared_buffers: 64MB
+        password_encryption: scram-sha-256
+  initdb: [data-checksums]
+postgresql:
+  listen: {{ private_ip }}:5432
+  connect_address: {{ private_ip }}:5432
+  data_dir: /var/lib/postgresql/16/bdz
+  bin_dir: /usr/lib/postgresql/16/bin
+  pgpass: /run/bdz-ha/patroni.pgpass
+  pg_hba:
+    - local all postgres peer
+{% for node in groups['managers'] %}
+    - host replication replicator {{ hostvars[node].node_ip }}/32 scram-sha-256
+    - host all all {{ hostvars[node].node_ip }}/32 scram-sha-256
+{% endfor %}
+  parameters:
+    unix_socket_directories: /var/run/postgresql

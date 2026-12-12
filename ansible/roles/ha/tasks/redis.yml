@@ -1,0 +1,47 @@
+---
+- name: Discover the current Redis primary from reachable Sentinels
+  ansible.builtin.shell: |
+    for node in {{ groups['reachable_managers'] | map('extract', hostvars, 'node_ip') | join(' ') }}; do
+      reply=$(docker run --rm --network host {{ redis_image | quote }} redis-cli -t 2 -h "$node" -p 26379 SENTINEL get-master-addr-by-name bdz 2>/dev/null) || continue
+      address=$(printf '%s\n' "$reply" | head -n 1)
+      if [ -n "$address" ]; then
+        printf '%s\n' "$address"
+        exit 0
+      fi
+    done
+  register: redis_sentinel_lookup
+  changed_when: false
+  run_once: true
+
+- name: Select the Redis primary during initial bootstrap
+  ansible.builtin.set_fact:
+    redis_primary_ip: "{{ redis_sentinel_lookup.stdout | default(hostvars[stateful_node].node_ip, true) }}"
+  run_once: true
+
+- name: Seed Redis and Sentinel configuration once
+  ansible.builtin.template:
+    src: "{{ item }}.conf.j2"
+    dest: "/var/lib/bdz-{{ item }}/{{ item }}.conf"
+    mode: "0644"
+    force: false
+  loop: [redis, sentinel]
+
+- name: Start Redis and Sentinel
+  community.docker.docker_container:
+    name: "bdz-{{ item }}"
+    image: "{{ redis_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    volumes:
+      - "/var/lib/bdz-{{ item }}:/data"
+    command: "{{ ['redis-server', '/data/' ~ item ~ '.conf'] + (['--sentinel'] if item == 'sentinel' else []) }}"
+  loop: [redis, sentinel]
+
+- name: Wait for Redis Sentinel quorum
+  ansible.builtin.command:
+    argv: [docker, exec, bdz-sentinel, redis-cli, --raw, -h, "{{ private_ip }}", -p, "26379", SENTINEL, CKQUORUM, bdz]
+  register: sentinel_quorum
+  until: sentinel_quorum.stdout | default('') is match('^OK ')
+  retries: 20
+  delay: 3
+  changed_when: false

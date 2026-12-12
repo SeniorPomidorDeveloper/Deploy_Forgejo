@@ -1,0 +1,91 @@
+---
+- name: Wait for database credentials
+  ansible.builtin.wait_for:
+    path: "/run/bdz-ha/{{ item }}"
+    timeout: 120
+  loop:
+    - db_password
+    - pg_superuser_password
+    - pg_replication_password
+    - juicefs_db_password
+    - grafana_db_password
+
+- name: Start this etcd member
+  community.docker.docker_container:
+    name: bdz-etcd
+    image: "{{ etcd_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    entrypoint: [/usr/local/bin/etcd]
+    volumes:
+      - /var/lib/bdz-etcd:/etcd-data
+    command:
+      - "--name={{ inventory_hostname }}"
+      - --data-dir=/etcd-data
+      - "--listen-peer-urls=http://{{ private_ip }}:2380"
+      - "--initial-advertise-peer-urls=http://{{ private_ip }}:2380"
+      - "--listen-client-urls=http://{{ private_ip }}:2379"
+      - "--advertise-client-urls=http://{{ private_ip }}:2379"
+      - "--initial-cluster={{ etcd_members }}"
+      - --initial-cluster-token=bdz-postgres
+      - --initial-cluster-state=new
+  vars:
+    etcd_members: >-
+      {% for node in groups['managers'] -%}
+      {{ node }}=http://{{ hostvars[node].node_ip }}:2380{{ ',' if not loop.last else '' }}
+      {%- endfor %}
+
+- name: Wait for etcd to accept quorum reads
+  ansible.builtin.command:
+    argv: [docker, exec, bdz-etcd, etcdctl, "--endpoints=http://{{ private_ip }}:2379", endpoint, health]
+  register: etcd_health
+  until: etcd_health.rc == 0
+  retries: 20
+  delay: 3
+  changed_when: false
+
+- name: Install the Patroni launcher
+  ansible.builtin.copy:
+    src: start-patroni.py
+    dest: /usr/local/bin/bdz-start-patroni
+    mode: "0755"
+  register: patroni_launcher
+
+- name: Render Patroni configuration
+  ansible.builtin.template:
+    src: patroni.yml.j2
+    dest: /etc/bdz-patroni.yml
+    mode: "0644"
+  register: patroni_config
+
+- name: Install the Patroni systemd unit
+  ansible.builtin.copy:
+    src: bdz-patroni.service
+    dest: /etc/systemd/system/bdz-patroni.service
+    mode: "0644"
+  register: patroni_unit
+
+- name: Start Patroni
+  ansible.builtin.systemd:
+    name: bdz-patroni
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'restarted' if patroni_config.changed or patroni_launcher.changed or patroni_unit.changed else 'started' }}"
+  throttle: 1
+
+- name: Bootstrap Redis and Sentinel
+  ansible.builtin.import_tasks: redis.yml
+
+- name: Configure HAProxy for PostgreSQL and Sentinel
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: /usr/sbin/haproxy -c -f %s
+  register: proxy_config
+
+- name: Start or reload HAProxy
+  ansible.builtin.service:
+    name: haproxy
+    enabled: true
+    state: "{{ 'reloaded' if proxy_config.changed else 'started' }}"

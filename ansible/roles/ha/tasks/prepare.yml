@@ -1,0 +1,91 @@
+---
+- name: Configure the PostgreSQL package signing key
+  ansible.builtin.get_url:
+    url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+    dest: /etc/apt/keyrings/postgresql.asc
+    mode: "0644"
+
+- name: Enable the PostgreSQL APT repository
+  ansible.builtin.deb822_repository:
+    name: postgresql
+    types: [deb]
+    uris: https://apt.postgresql.org/pub/repos/apt/
+    suites: ["{{ ansible_facts.distribution_release }}-pgdg"]
+    components: [main]
+    signed_by: /etc/apt/keyrings/postgresql.asc
+
+- name: Install PostgreSQL cluster management
+  ansible.builtin.apt:
+    name: postgresql-common
+    update_cache: true
+
+- name: Disable automatic creation of an independent PostgreSQL cluster
+  ansible.builtin.lineinfile:
+    path: /etc/postgresql-common/createcluster.conf
+    regexp: '^\s*#?\s*create_main_cluster\s*='
+    line: create_main_cluster = false
+
+- name: Install PostgreSQL 16, Patroni and backend proxy
+  ansible.builtin.apt:
+    name: [postgresql-16, patroni, python3-etcd, python3-psycopg2, haproxy, nftables, acl]
+    state: present
+
+- name: Define the runtime directory for database credentials
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/bdz-ha.conf
+    content: "d /run/bdz-ha 0700 postgres postgres -\n"
+    mode: "0644"
+
+- name: Create the runtime directory for this boot
+  ansible.builtin.file:
+    path: /run/bdz-ha
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+
+- name: Create persistent HA directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - /var/lib/bdz-etcd
+    - /var/lib/bdz-redis
+    - /var/lib/bdz-sentinel
+
+- name: Configure access to the private backend ports
+  ansible.builtin.template:
+    src: firewall.nft.j2
+    dest: /etc/bdz-ha.nft
+    mode: "0644"
+  register: ha_firewall
+
+- name: Install the backend firewall unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bdz-ha-firewall.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=BDZ private backend filtering
+      Before=docker.service haproxy.service patroni.service
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/nft -f /etc/bdz-ha.nft
+      RemainAfterExit=yes
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Apply backend filtering
+  ansible.builtin.systemd:
+    name: bdz-ha-firewall
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'restarted' if ha_firewall.changed else 'started' }}"
+
+- name: Enable HAProxy binds on the standby VIP owners
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-bdz-ha.conf
+    sysctl_set: true

@@ -1,0 +1,18 @@
+---
+- name: Wait until PostgreSQL can commit synchronously
+  ansible.builtin.command:
+    argv: [/usr/bin/psql, -AtX, -d, postgres, -c, "SELECT EXISTS (SELECT 1 FROM pg_stat_replication WHERE sync_state IN ('quorum', 'sync'));"]
+  become_user: postgres
+  register: pg_sync_replica
+  until: pg_sync_replica.stdout | default('') == 't'
+  retries: 40
+  delay: 3
+  changed_when: false
+
+- name: Provision isolated databases and roles
+  ansible.builtin.script:
+    cmd: provision-databases.py
+  become_user: postgres
+  register: pg_provision
+  changed_when: pg_provision.stdout | trim | length > 0
+  no_log: true

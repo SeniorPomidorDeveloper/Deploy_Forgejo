@@ -1,0 +1,8 @@
+bind {{ private_ip }}
+protected-mode no
+port 6379
+dir /data
+appendonly yes
+{% if private_ip != redis_primary_ip %}
+replicaof {{ redis_primary_ip }} 6379
+{% endif %}

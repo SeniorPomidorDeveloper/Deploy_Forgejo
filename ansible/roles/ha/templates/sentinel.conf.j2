@@ -1,0 +1,8 @@
+bind {{ private_ip }}
+protected-mode no
+port 26379
+dir /data
+sentinel monitor bdz {{ redis_primary_ip }} 6379 2
+sentinel down-after-milliseconds bdz 5000
+sentinel failover-timeout bdz 30000
+sentinel parallel-syncs bdz 1

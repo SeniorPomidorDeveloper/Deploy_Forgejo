@@ -1,0 +1,36 @@
+---
+- name: Wait for the Patroni API on all reachable members
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:8008/patroni"
+    status_code: [200, 503]
+  register: pg_api
+  until: pg_api.status | default(0) in [200, 503]
+  retries: 30
+  delay: 3
+
+- name: Wait for the backend proxy to select a primary
+  ansible.builtin.command:
+    argv: [/usr/bin/pg_isready, -h, "{{ backend_vip }}", -p, "15432"]
+  register: pg_proxy
+  until: pg_proxy.rc == 0
+  retries: 30
+  delay: 3
+  changed_when: false
+  run_once: true
+
+- name: Identify the PostgreSQL primary
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:8008/primary"
+    status_code: [200, 503]
+  register: pg_health
+
+- name: Record the primary available for schema provisioning
+  ansible.builtin.group_by:
+    key: pg_primary
+  changed_when: false
+  when: pg_health.status == 200
+
+- name: Ensure exactly one primary exists
+  ansible.builtin.assert:
+    that: groups.get('pg_primary', []) | length == 1
+  run_once: true

@@ -1,0 +1,12 @@
+[Unit]
+Description=BDZ PostgreSQL Patroni
+After=network-online.target docker.service bdz-ha-firewall.service
+Wants=network-online.target
+[Service]
+User=postgres
+Group=postgres
+ExecStart=/usr/local/bin/bdz-start-patroni
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

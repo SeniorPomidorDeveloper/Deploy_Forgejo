@@ -1,0 +1,24 @@
+global
+    maxconn 256
+
+defaults
+    mode tcp
+    timeout connect 3s
+    timeout client 60s
+    timeout server 60s
+
+listen pg-rw
+    bind {{ private_ip }}:15432
+    bind {{ backend_vip }}:15432
+    option httpchk GET /primary
+    http-check expect status 200
+{% for node in groups['managers'] %}
+    server {{ node }} {{ hostvars[node].node_ip }}:5432 check port 8008 inter 1s fall 2 rise 1 on-marked-down shutdown-sessions
+{% endfor %}
+
+listen redis-sentinel
+    bind {{ private_ip }}:26380
+    bind {{ backend_vip }}:26380
+{% for node in groups['managers'] %}
+    server {{ node }} {{ hostvars[node].node_ip }}:26379 check
+{% endfor %}
