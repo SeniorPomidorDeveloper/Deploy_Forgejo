@@ -1,0 +1,42 @@
+---
+- name: Read current Redis and Sentinel container images
+  ansible.builtin.command:
+    argv: [docker, inspect, --format, "{% raw %}{{.Config.Image}}{% endraw %}", "bdz-{{ item }}"]
+  loop: [redis, sentinel]
+  register: redis_current_images
+  changed_when: false
+
+- name: Update only containers with a changed Redis image
+  when: redis_current_images.results | map(attribute='stdout') | reject('equalto', redis_image) | list | length > 0
+  block:
+    - ansible.builtin.include_tasks: redis-health.yml
+
+    - name: Read the current primary from Sentinel
+      ansible.builtin.command: "docker exec bdz-sentinel redis-cli --raw -h {{ private_ip }} -p 26379 SENTINEL get-master-addr-by-name bdz"
+      register: old_redis_primary
+      changed_when: false
+
+    - name: Ask Sentinel to switch the primary before updating it
+      ansible.builtin.command: "docker exec bdz-sentinel redis-cli --raw -h {{ private_ip }} -p 26379 SENTINEL FAILOVER bdz"
+      register: redis_switch
+      failed_when: redis_switch.rc != 0 or redis_switch.stdout != 'OK'
+      when: old_redis_primary.stdout_lines[0] == private_ip
+
+    - name: Wait until the old primary has joined as a replica
+      ansible.builtin.shell: |
+        set -o pipefail
+        docker exec bdz-redis redis-cli -h {{ private_ip }} INFO replication | tr -d '\r' | grep -Fx master_link_status:up
+      args:
+        executable: /bin/bash
+      register: old_redis_rejoined
+      until: old_redis_rejoined.rc == 0
+      retries: 40
+      delay: 3
+      changed_when: false
+      when: old_redis_primary.stdout_lines[0] == private_ip
+
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: redis-member
+
+    - ansible.builtin.include_tasks: redis-health.yml

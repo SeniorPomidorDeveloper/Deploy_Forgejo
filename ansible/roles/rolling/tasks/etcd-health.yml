@@ -1,0 +1,9 @@
+---
+- name: Wait for a healthy etcd endpoint on each member
+  ansible.builtin.command:
+    argv: [docker, exec, bdz-etcd, etcdctl, "--endpoints=http://{{ private_ip }}:2379", endpoint, health, --cluster]
+  register: rolling_etcd_health
+  until: rolling_etcd_health.rc == 0 and rolling_etcd_health.stdout_lines | length == groups['managers'] | length
+  retries: 30
+  delay: 3
+  changed_when: false

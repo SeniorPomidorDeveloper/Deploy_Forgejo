@@ -1,0 +1,53 @@
+---
+- name: Read installed PostgreSQL and Patroni package versions
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${Version}", "{{ item.key }}"]
+  loop: "{{ rolling_postgres_packages | dict2items }}"
+  register: installed_packages
+  changed_when: false
+
+- name: Update this member only when package versions differ
+  when: (installed_packages.results | map(attribute='stdout') | list) != (rolling_postgres_packages.values() | list)
+  block:
+    - ansible.builtin.include_tasks: postgres-replicas.yml
+
+    - name: Check whether this member is PostgreSQL primary
+      ansible.builtin.uri:
+        url: "http://{{ private_ip }}:8008/primary"
+        status_code: [200, 503]
+      register: local_pg_role
+
+    - name: Choose a synchronous standby for a controlled switchover
+      ansible.builtin.command:
+        argv: [psql, -AtX, -d, postgres, -c, "SELECT application_name FROM pg_stat_replication WHERE state = 'streaming' AND sync_state IN ('sync','quorum') ORDER BY replay_lsn DESC NULLS LAST LIMIT 1"]
+      become_user: postgres
+      register: pg_candidate
+      changed_when: false
+      failed_when: pg_candidate.rc != 0 or pg_candidate.stdout not in groups['managers']
+      when: local_pg_role.status == 200
+
+    - name: Switch PostgreSQL primary to the synchronous standby
+      ansible.builtin.command:
+        argv: [patronictl, -c, /etc/bdz-patroni.yml, switchover, --leader, "{{ inventory_hostname }}", --candidate, "{{ pg_candidate.stdout }}", --force, bdz-postgres]
+      when: local_pg_role.status == 200
+
+    - name: Confirm this node is a standby before upgrading
+      ansible.builtin.uri:
+        url: "http://{{ private_ip }}:8008/replica?lag=16MB"
+      register: pg_old_primary
+      until: pg_old_primary.status == 200
+      retries: 30
+      delay: 3
+
+    - name: Apply exact package versions without package-triggered restarts
+      ansible.builtin.apt:
+        name: "{{ (rolling_postgres_packages.keys() | zip(rolling_postgres_packages.values()) | map('join', '=') | list) }}"
+        update_cache: true
+        policy_rc_d: 101
+
+    - name: Restart the updated standby
+      ansible.builtin.systemd:
+        name: bdz-patroni
+        state: restarted
+
+    - ansible.builtin.include_tasks: postgres-replicas.yml

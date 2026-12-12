@@ -27,6 +27,17 @@ services:
       timeout: 3s
       retries: 3
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       mode: global
       placement:
         constraints: [node.role == manager]
@@ -98,6 +109,17 @@ services:
       retries: 5
       start_period: 40s
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: start-first
       replicas: 2
       placement:
         constraints: [node.labels.juicefs == ready]

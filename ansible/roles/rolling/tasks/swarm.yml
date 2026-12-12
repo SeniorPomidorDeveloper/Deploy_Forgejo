@@ -1,0 +1,16 @@
+---
+- name: Apply pinned service images in dependency order
+  ansible.builtin.include_tasks: swarm-service.yml
+  loop:
+    - {name: bdz-ha-secrets, image: "{{ redis_image }}", order: stop-first}
+    - {name: "{{ stack_name }}_traefik", image: "{{ traefik_image }}", order: stop-first}
+    - {name: "{{ stack_name }}_forgejo", image: "{{ forgejo_image }}", order: start-first}
+    - {name: monitoring_node-exporter, image: "{{ node_exporter_image }}", order: stop-first}
+    - {name: monitoring_cadvisor, image: "{{ cadvisor_image }}", order: stop-first}
+    - {name: monitoring_prometheus, image: "{{ prometheus_image }}", order: stop-first}
+    - {name: monitoring_loki, image: "{{ loki_image }}", order: stop-first}
+    - {name: monitoring_alloy, image: "{{ alloy_image }}", order: stop-first}
+    - {name: monitoring_grafana, image: "{{ grafana_image }}", order: start-first}
+  loop_control:
+    loop_var: service
+    label: "{{ service.name }}"

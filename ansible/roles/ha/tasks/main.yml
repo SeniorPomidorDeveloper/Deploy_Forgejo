@@ -10,30 +10,7 @@
     - juicefs_db_password
     - grafana_db_password
 
-- name: Start this etcd member
-  community.docker.docker_container:
-    name: bdz-etcd
-    image: "{{ etcd_image }}"
-    network_mode: host
-    restart_policy: unless-stopped
-    entrypoint: [/usr/local/bin/etcd]
-    volumes:
-      - /var/lib/bdz-etcd:/etcd-data
-    command:
-      - "--name={{ inventory_hostname }}"
-      - --data-dir=/etcd-data
-      - "--listen-peer-urls=http://{{ private_ip }}:2380"
-      - "--initial-advertise-peer-urls=http://{{ private_ip }}:2380"
-      - "--listen-client-urls=http://{{ private_ip }}:2379"
-      - "--advertise-client-urls=http://{{ private_ip }}:2379"
-      - "--initial-cluster={{ etcd_members }}"
-      - --initial-cluster-token=bdz-postgres
-      - --initial-cluster-state=new
-  vars:
-    etcd_members: >-
-      {% for node in groups['managers'] -%}
-      {{ node }}=http://{{ hostvars[node].node_ip }}:2380{{ ',' if not loop.last else '' }}
-      {%- endfor %}
+- ansible.builtin.import_tasks: etcd-member.yml
 
 - name: Wait for etcd to accept quorum reads
   ansible.builtin.command:

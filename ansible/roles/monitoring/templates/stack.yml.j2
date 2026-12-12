@@ -10,6 +10,17 @@ services:
       - /:/host:ro,rslave
     networks: [host]
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       mode: global
       resources:
         limits: {memory: 64M, cpus: "0.20"}
@@ -25,6 +36,17 @@ services:
     networks: [monitoring]
     command: [--docker_only=true, --housekeeping_interval=30s]
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       mode: global
       resources:
         limits: {memory: 192M, cpus: "0.25"}
@@ -48,6 +70,17 @@ services:
       timeout: 5s
       retries: 5
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       replicas: 2
       placement:
         max_replicas_per_node: 1
@@ -78,6 +111,17 @@ services:
       retries: 6
       start_period: 75s
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       mode: global
       resources:
         limits: {memory: 384M, cpus: "0.50"}
@@ -94,6 +138,17 @@ services:
       - alloy_positions:/var/lib/alloy
     networks: [monitoring]
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: stop-first
       mode: global
       resources:
         limits: {memory: 192M, cpus: "0.25"}
@@ -126,6 +181,17 @@ services:
       timeout: 5s
       retries: 5
     deploy:
+      update_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        failure_action: rollback
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 15s
+        monitor: 150s
+        order: start-first
       replicas: 2
       placement:
         max_replicas_per_node: 1

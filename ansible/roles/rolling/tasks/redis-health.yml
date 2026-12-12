@@ -1,0 +1,22 @@
+---
+- name: Wait until Sentinel sees all three voters
+  ansible.builtin.command: "docker exec bdz-sentinel redis-cli --raw -h {{ private_ip }} -p 26379 SENTINEL CKQUORUM bdz"
+  register: rolling_sentinel_health
+  until: rolling_sentinel_health.stdout is match('^OK 3 usable Sentinels')
+  retries: 40
+  delay: 3
+  changed_when: false
+
+- name: Wait until the Redis primary has both replicas online
+  ansible.builtin.shell: |
+    set -o pipefail
+    primary=$(docker exec bdz-sentinel redis-cli --raw -h {{ private_ip }} -p 26379 SENTINEL get-master-addr-by-name bdz | head -1)
+    test -n "$primary" &&
+    docker exec bdz-redis redis-cli -h "$primary" INFO replication | grep -c 'state=online' | grep -Fx 2
+  args:
+    executable: /bin/bash
+  register: rolling_redis_health
+  until: rolling_redis_health.rc == 0
+  retries: 40
+  delay: 3
+  changed_when: false

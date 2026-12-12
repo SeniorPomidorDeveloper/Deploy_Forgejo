@@ -47,17 +47,7 @@
     mode: "0600"
   register: garage_config
 
-- name: Start this Garage member
-  community.docker.docker_container:
-    name: bdz-garage
-    image: "{{ garage_image }}"
-    network_mode: host
-    restart_policy: unless-stopped
-    command: [server]
-    restart: "{{ garage_config.changed }}"
-    volumes:
-      - /var/lib/bdz-garage:/storage
-      - /var/lib/bdz-garage/garage.toml:/etc/garage.toml:ro
+- ansible.builtin.import_tasks: garage-member.yml
 
 - name: Read the persistent identity of this member
   ansible.builtin.command: docker exec bdz-garage /garage node id -q

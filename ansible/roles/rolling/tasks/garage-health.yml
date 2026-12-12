@@ -1,0 +1,8 @@
+---
+- name: Wait for full Garage partition replication
+  ansible.builtin.command: docker exec bdz-garage /garage json-api GetClusterHealth
+  register: rolling_garage_health
+  until: rolling_garage_health.rc == 0 and (rolling_garage_health.stdout | from_json).status == 'healthy'
+  retries: 60
+  delay: 5
+  changed_when: false

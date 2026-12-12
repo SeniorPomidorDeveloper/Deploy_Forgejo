@@ -1,0 +1,37 @@
+---
+- name: Inspect the service and its replica count
+  community.docker.docker_swarm_service_info:
+    name: "{{ service.name }}"
+  register: current_service
+  failed_when: not current_service.exists
+
+- name: Wait until all desired service tasks are running
+  ansible.builtin.shell: |
+    set -eu
+    counts=$(docker service ls --filter name={{ service.name | quote }} --format '{% raw %}{{.Name}} {{.Replicas}}{% endraw %}')
+    printf '%s\n' "$counts" | awk -v name={{ service.name | quote }} '$1 == name {split($2, r, "/"); healthy=(r[1] > 0 && r[1] == r[2])} END {exit !healthy}'
+  register: swarm_replicas
+  until: swarm_replicas.rc == 0
+  retries: 30
+  delay: 3
+  changed_when: false
+
+- name: Update and wait for Swarm to complete or roll back
+  ansible.builtin.command:
+    argv:
+      - docker
+      - service
+      - update
+      - --detach=false
+      - --image={{ service.image }}
+      - --update-parallelism=1
+      - --update-delay=15s
+      - --update-monitor=150s
+      - --update-failure-action=rollback
+      - --update-order={{ service.order }}
+      - --rollback-parallelism=1
+      - --rollback-delay=15s
+      - --rollback-order={{ service.order }}
+      - "{{ service.name }}"
+  when: current_service.service.Spec.TaskTemplate.ContainerSpec.Image != service.image and
+        ('@' in service.image or current_service.service.Spec.TaskTemplate.ContainerSpec.Image.split('@')[0] != service.image)

@@ -1,0 +1,26 @@
+---
+- name: Wait for all PostgreSQL members and their WAL lag to recover
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[item].node_ip }}:8008/health"
+  loop: "{{ groups['managers'] }}"
+  register: pg_health
+  until: pg_health.status == 200 and pg_health.json.state == 'running'
+  retries: 40
+  delay: 3
+
+- name: Confirm at least one synchronous PostgreSQL standby
+  ansible.builtin.shell: |
+    set -eu
+    for node in {{ groups['managers'] | join(' ') }}; do
+      if curl -fsS --max-time 2 "http://$node:8008/primary" >/dev/null; then
+        curl -fsS --max-time 2 "http://$node:8008/cluster" |
+          python3 -c 'import json,sys; m=json.load(sys.stdin)["members"]; sys.exit(not any(x["role"] in ("sync_standby","quorum_standby") and (x.get("lag") if isinstance(x.get("lag"),int) else 16777217) <= 16777216 for x in m))'
+        exit
+      fi
+    done
+    exit 1
+  register: pg_sync_health
+  until: pg_sync_health.rc == 0
+  retries: 40
+  delay: 3
+  changed_when: false

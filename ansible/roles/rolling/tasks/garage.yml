@@ -1,0 +1,8 @@
+---
+- ansible.builtin.include_tasks: garage-health.yml
+
+- ansible.builtin.import_role:
+    name: storage
+    tasks_from: garage-member
+
+- ansible.builtin.include_tasks: garage-health.yml

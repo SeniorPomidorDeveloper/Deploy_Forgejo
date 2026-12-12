@@ -1,0 +1,9 @@
+---
+- name: Verify the full etcd cluster before and after the member update
+  ansible.builtin.include_tasks: etcd-health.yml
+
+- ansible.builtin.import_role:
+    name: ha
+    tasks_from: etcd-member
+
+- ansible.builtin.include_tasks: etcd-health.yml

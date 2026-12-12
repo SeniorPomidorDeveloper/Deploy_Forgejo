@@ -1,0 +1,12 @@
+---
+- name: Start this Garage member
+  community.docker.docker_container:
+    name: bdz-garage
+    image: "{{ garage_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    command: [server]
+    restart: "{{ garage_config.changed | default(false) }}"
+    volumes:
+      - /var/lib/bdz-garage:/storage
+      - /var/lib/bdz-garage/garage.toml:/etc/garage.toml:ro

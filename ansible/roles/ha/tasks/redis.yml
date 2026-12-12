@@ -26,16 +26,7 @@
     force: false
   loop: [redis, sentinel]
 
-- name: Start Redis and Sentinel
-  community.docker.docker_container:
-    name: "bdz-{{ item }}"
-    image: "{{ redis_image }}"
-    network_mode: host
-    restart_policy: unless-stopped
-    volumes:
-      - "/var/lib/bdz-{{ item }}:/data"
-    command: "{{ ['redis-server', '/data/' ~ item ~ '.conf'] + (['--sentinel'] if item == 'sentinel' else []) }}"
-  loop: [redis, sentinel]
+- ansible.builtin.import_tasks: redis-member.yml
 
 - name: Wait for Redis Sentinel quorum
   ansible.builtin.command:
