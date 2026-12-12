@@ -7,7 +7,7 @@ services:
       USER_UID: "1000"
       USER_GID: "1000"
       FORGEJO__database__DB_TYPE: postgres
-      FORGEJO__database__HOST: db:5432
+      FORGEJO__database__HOST: pg-rw:15432
       FORGEJO__database__NAME: forgejo
       FORGEJO__database__USER: forgejo
       # *_URI settings make Forgejo read the value from the file at runtime;
@@ -22,9 +22,9 @@ services:
       FORGEJO__server__SSH_DOMAIN: "{{ public_vip }}"
       FORGEJO__server__SSH_PORT: "{{ forgejo_ssh_port }}"
       FORGEJO__cache__ADAPTER: redis
-      FORGEJO__cache__HOST: redis://cache:6379/0
+      FORGEJO__cache__HOST: "redis+sentinel://{{ backend_vip }}:26380/0?mastername=bdz"
       FORGEJO__session__PROVIDER: redis
-      FORGEJO__session__PROVIDER_CONFIG: redis://cache:6379/1
+      FORGEJO__session__PROVIDER_CONFIG: "redis+sentinel://{{ backend_vip }}:26380/1?mastername=bdz"
     secrets:
       - db_password
       - forgejo_secret_key
@@ -32,6 +32,8 @@ services:
       - forgejo_oauth2_jwt_secret
       - forgejo_lfs_jwt_secret
       - admin_password
+    extra_hosts:
+      - "pg-rw:{{ backend_vip }}"
     volumes:
       - forgejo_data:/data
     ports:
@@ -54,45 +56,6 @@ services:
       restart_policy:
         condition: any
 
-  db:
-    image: {{ postgres_image }}
-    environment:
-      POSTGRES_USER: forgejo
-      POSTGRES_DB: forgejo
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    secrets:
-      - db_password
-    volumes:
-      - db_data:/var/lib/postgresql/data
-    networks:
-      - backend
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U forgejo -d forgejo"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      replicas: 1
-      placement:
-        constraints:
-          - node.hostname == {{ stateful_node }}
-      restart_policy:
-        condition: any
-
-  cache:
-    image: {{ redis_image }}
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
-    networks:
-      - backend
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
 
 networks:
   frontend:
@@ -104,7 +67,6 @@ networks:
 
 volumes:
   forgejo_data:
-  db_data:
 
 secrets:
   db_password:

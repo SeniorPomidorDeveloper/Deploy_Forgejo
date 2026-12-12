@@ -12,13 +12,55 @@
     - swarm
     - virtual_ips
 
-- name: Prepare shared networks, create secrets and deploy the Forgejo stack
+- name: Prepare host dependencies for PostgreSQL and Redis HA
+  hosts: reachable_managers
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: prepare
+
+- name: Prepare shared networks and credentials
+  hosts: swarm_control
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  roles:
+    - networks
+    - secrets
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: secrets
+
+- name: Start replicated infrastructure
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  roles:
+    - ha
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: databases
+
+- name: Provision the application databases
+  hosts: pg_primary
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: provision
+
+- name: Deploy Forgejo using the replicated backends
   hosts: swarm_control
   gather_facts: false
   become: true
   roles:
-    - networks
-    - secrets
     - stack
 
 - name: Check Forgejo and initialize its admin on the node with its local volume
