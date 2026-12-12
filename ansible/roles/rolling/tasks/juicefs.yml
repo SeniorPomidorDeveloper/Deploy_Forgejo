@@ -1,0 +1,36 @@
+---
+- name: Check the JuiceFS version selected on this member
+  ansible.builtin.command: readlink /usr/local/bin/juicefs
+  register: juicefs_current
+  changed_when: false
+
+- name: Replace a JuiceFS client when its version changes
+  when: juicefs_current.stdout != '/opt/juicefs-' ~ juicefs_version ~ '/juicefs'
+  block:
+    - name: Exclude this member from Forgejo placement
+      ansible.builtin.command: "docker node update --label-rm juicefs {{ inventory_hostname }}"
+      delegate_to: "{{ groups['managers'][0] }}"
+
+    - name: Wait until Forgejo has left this member and ingress still responds
+      ansible.builtin.shell: |
+        set -eu
+        test -z "$(docker ps -q -f label=com.docker.swarm.service.name={{ stack_name }}_forgejo)"
+        curl -kfSs --max-time 3 {{ (forgejo_root_url + 'api/healthz') | quote }} >/dev/null
+      register: juicefs_forgejo_evacuated
+      until: juicefs_forgejo_evacuated.rc == 0
+      retries: 45
+      delay: 3
+      changed_when: false
+
+    - ansible.builtin.import_role:
+        name: storage
+        tasks_from: client
+
+    - name: Restart the JuiceFS mount
+      ansible.builtin.systemd:
+        name: bdz-juicefs
+        state: restarted
+
+    - ansible.builtin.import_role:
+        name: storage
+        tasks_from: mount

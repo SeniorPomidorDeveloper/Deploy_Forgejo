@@ -74,6 +74,17 @@
         name: rolling
         tasks_from: garage
 
+- name: Update JuiceFS clients one application node at a time
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: rolling
+        tasks_from: juicefs
+
 - name: Update Swarm services in dependency order
   hosts: managers[0]
   gather_facts: false

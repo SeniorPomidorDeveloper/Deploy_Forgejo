@@ -48,4 +48,4 @@
     hostname: "{{ inventory_hostname }}"
     labels: {juicefs: ready}
     labels_state: merge
-  delegate_to: "{{ groups['swarm_control'][0] }}"
+  delegate_to: "{{ groups.get('swarm_control', groups['managers'])[0] }}"
