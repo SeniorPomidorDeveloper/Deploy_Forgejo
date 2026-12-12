@@ -50,7 +50,7 @@
 - ansible.builtin.import_tasks: garage-member.yml
 
 - name: Read the persistent identity of this member
-  ansible.builtin.command: docker exec bdz-garage /garage node id -q
+  ansible.builtin.command: docker exec bdz-garage /garage node id
   register: garage_identity
   retries: 20
   delay: 2

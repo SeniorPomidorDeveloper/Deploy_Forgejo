@@ -53,7 +53,7 @@
     META_PASSWORD_FILE: /run/bdz-ha/juicefs_db_password
     ACCESS_KEY: "{{ juicefs_s3_id }}"
     SECRET_KEY: "{{ juicefs_s3_secret }}"
-    AWS_REGION: garage
+    AWS_REGION: "{{ garage_region }}"
   register: juicefs_format
   changed_when: "'formatted' in juicefs_format.stdout"
   no_log: true

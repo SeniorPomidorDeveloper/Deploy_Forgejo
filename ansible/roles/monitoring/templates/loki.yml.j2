@@ -27,7 +27,7 @@ schema_config:
 storage_config:
   aws:
     endpoint: "{{ backend_vip }}:9000"
-    region: garage
+    region: "{{ garage_region }}"
     bucketnames: loki
     access_key_id: __S3_ID__
     secret_access_key: __S3_SECRET__
