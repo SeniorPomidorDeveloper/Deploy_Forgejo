@@ -1,0 +1,68 @@
+---
+- name: Define the three inventory managers
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Add a simulated manager
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: managers
+        ansible_connection: local
+      loop: [manager1, manager2, manager3]
+
+- name: Check that the designated manager bootstraps a clean swarm
+  hosts: managers
+  gather_facts: false
+  vars:
+    stateful_node: manager1
+    local_swarm:
+      LocalNodeState: inactive
+  tasks:
+    - name: Select the coordinator
+      ansible.builtin.import_tasks: ../ansible/roles/swarm/tasks/coordinator.yml
+
+    - name: Require the initial manager
+      ansible.builtin.assert:
+        that: swarm_coordinator == 'manager1'
+
+- name: Simulate an unavailable manager
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Configure manager1 with an unreachable SSH port
+      ansible.builtin.add_host:
+        name: manager1
+        ansible_connection: ssh
+        ansible_host: 127.0.0.1
+        ansible_port: 1
+
+- name: Check manager discovery in a degraded cluster
+  ansible.builtin.import_playbook: ../ansible/preflight.yml
+
+- name: Validate the discovered managers
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require only the two reachable managers
+      ansible.builtin.assert:
+        that: groups.get('reachable_managers', []) | sort == ['manager2', 'manager3']
+
+- name: Check that provisioning can continue without manager1
+  hosts: reachable_managers
+  gather_facts: false
+  vars:
+    stateful_node: manager1
+  tasks:
+    - name: Record membership as a per-host fact
+      ansible.builtin.set_fact:
+        local_swarm:
+          LocalNodeState: active
+          Cluster:
+            ID: test-swarm
+
+    - name: Select the coordinator
+      ansible.builtin.import_tasks: ../ansible/roles/swarm/tasks/coordinator.yml
+
+    - name: Require a reachable manager from the existing swarm
+      ansible.builtin.assert:
+        that: swarm_coordinator == 'manager2'

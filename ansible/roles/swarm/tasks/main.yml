@@ -1,35 +1,77 @@
 ---
-- name: Init swarm on the first manager
+- name: Read local swarm membership
+  ansible.builtin.command:
+    argv:
+      - docker
+      - info
+      - --format
+      - "{% raw %}{{json .Swarm}}{% endraw %}"
+  register: swarm_state
+  changed_when: false
+
+- name: Record local swarm membership
+  ansible.builtin.set_fact:
+    local_swarm: "{{ swarm_state.stdout | from_json }}"
+
+- name: Require an inactive engine or an active swarm manager
+  ansible.builtin.assert:
+    that:
+      - local_swarm.LocalNodeState == 'inactive' or
+        (local_swarm.LocalNodeState == 'active' and local_swarm.ControlAvailable and local_swarm.Cluster.ID | length > 0)
+    fail_msg: The local engine has unexpected swarm membership. Inspect it before provisioning.
+
+- name: Select the coordinator before changing swarm membership
+  ansible.builtin.import_tasks: coordinator.yml
+
+- name: Bootstrap swarm on the designated initial manager
   community.docker.docker_swarm:
     state: present
     advertise_addr: "{{ private_ip }}"
     listen_addr: "{{ private_ip }}:2377"
-  when: inventory_hostname == swarm_leader
-  register: swarm_init
+  when:
+    - not groups.get('active_swarm_managers', [])
+    - inventory_hostname == swarm_coordinator
   no_log: true
 
-- name: Join the other nodes as managers (one at a time)
+- name: Read manager join token from the swarm with quorum
+  ansible.builtin.command:
+    argv: [docker, swarm, join-token, -q, manager]
+  register: swarm_manager_token
+  delegate_to: "{{ swarm_coordinator }}"
+  run_once: true
+  changed_when: false
+  no_log: true
+  when: groups.get('active_swarm_managers', []) | length < ansible_play_hosts | length
+
+- name: Join inactive engines as managers
   community.docker.docker_swarm:
     state: join
     advertise_addr: "{{ private_ip }}"
-    join_token: "{{ hostvars[swarm_leader].swarm_init.swarm_facts.JoinTokens.Manager }}"
-    remote_addrs: ["{{ hostvars[swarm_leader].private_ip }}:2377"]
-  when: inventory_hostname != swarm_leader
+    listen_addr: "{{ private_ip }}:2377"
+    join_token: "{{ swarm_manager_token.stdout }}"
+    remote_addrs: ["{{ hostvars[swarm_coordinator].private_ip }}:2377"]
+  when:
+    - local_swarm.LocalNodeState == 'inactive'
+    - inventory_hostname != swarm_coordinator
   throttle: 1
   no_log: true
 
-- name: Collect node list
+- name: Wait for inventory managers and an elected leader
   community.docker.docker_swarm_info:
     nodes: true
   register: swarm_info
-  when: inventory_hostname == swarm_leader
+  until:
+    - (swarm_info.nodes | default([]) | map(attribute='Hostname') | sort) == (groups['managers'] | sort)
+    - swarm_info.nodes | selectattr('ManagerStatus') | list | length == groups['managers'] | length
+    - (swarm_info.nodes | selectattr('Status', 'equalto', 'ready') | map(attribute='Hostname') | list | intersect(ansible_play_hosts) | sort) == (ansible_play_hosts | sort)
+    - swarm_info.nodes | selectattr('ManagerStatus', 'defined') | selectattr('ManagerStatus', 'equalto', 'Leader') | list | length == 1
+  retries: 12
+  delay: 5
+  delegate_to: "{{ swarm_coordinator }}"
+  run_once: true
 
-- name: Check that every inventory host is a Ready manager
-  ansible.builtin.assert:
-    that:
-      - swarm_info.nodes | length == groups['managers'] | length
-      - swarm_info.nodes | selectattr('ManagerStatus', 'defined') | list | length == groups['managers'] | length
-      - swarm_info.nodes | selectattr('Status', 'eq', 'ready') | list | length == groups['managers'] | length
-      - swarm_info.nodes | selectattr('ManagerStatus', 'eq', 'Leader') | list | length == 1
-    quiet: true
-  when: inventory_hostname == swarm_leader
+- name: Mark the manager that will apply cluster configuration
+  ansible.builtin.group_by:
+    key: swarm_control
+  changed_when: false
+  when: inventory_hostname == swarm_coordinator

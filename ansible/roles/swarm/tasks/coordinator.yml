@@ -1,0 +1,26 @@
+---
+- name: Group existing swarm managers
+  ansible.builtin.group_by:
+    key: active_swarm_managers
+  changed_when: false
+  when: local_swarm.LocalNodeState == 'active'
+
+- name: Select a swarm manager for cluster operations
+  ansible.builtin.set_fact:
+    swarm_coordinator: "{{ groups.get('active_swarm_managers', []) | sort | first | default(stateful_node) }}"
+  run_once: true
+
+- name: Require all inventory managers for initial bootstrap
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts | length == groups['managers'] | length
+    fail_msg: Bring all inventory managers online for the initial swarm bootstrap.
+  run_once: true
+  when: not groups.get('active_swarm_managers', [])
+
+- name: Check that existing managers belong to the same swarm
+  ansible.builtin.assert:
+    that:
+      - local_swarm.Cluster.ID == hostvars[swarm_coordinator].local_swarm.Cluster.ID
+    fail_msg: Inventory managers belong to different swarms.
+  when: local_swarm.LocalNodeState == 'active'

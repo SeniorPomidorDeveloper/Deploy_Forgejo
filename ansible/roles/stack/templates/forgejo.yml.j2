@@ -19,6 +19,7 @@ services:
       FORGEJO__oauth2__JWT_SECRET_URI: file:/run/secrets/forgejo_oauth2_jwt_secret
       FORGEJO__server__LFS_JWT_SECRET_URI: file:/run/secrets/forgejo_lfs_jwt_secret
       FORGEJO__server__ROOT_URL: {{ forgejo_root_url }}
+      FORGEJO__server__SSH_DOMAIN: "{{ public_vip }}"
       FORGEJO__server__SSH_PORT: "{{ forgejo_ssh_port }}"
       FORGEJO__cache__ADAPTER: redis
       FORGEJO__cache__HOST: redis://cache:6379/0
@@ -95,16 +96,11 @@ services:
 
 networks:
   frontend:
-    driver: overlay
-    ipam:
-      config:
-        - subnet: 10.10.1.0/24
+    external: true
+    name: {{ stack_name }}_frontend
   backend:
-    driver: overlay
-    internal: true
-    ipam:
-      config:
-        - subnet: 10.10.2.0/24
+    external: true
+    name: {{ stack_name }}_backend
 
 volumes:
   forgejo_data:

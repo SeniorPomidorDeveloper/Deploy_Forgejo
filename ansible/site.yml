@@ -1,15 +1,33 @@
 ---
+- name: Discover managers that can be provisioned
+  ansible.builtin.import_playbook: preflight.yml
+
 - name: Prepare nodes, install Docker, build the swarm
-  hosts: managers
+  hosts: reachable_managers
   become: true
+  any_errors_fatal: true
   roles:
     - common
     - docker
     - swarm
+    - virtual_ips
 
-- name: Create secrets and deploy the Forgejo stack
-  hosts: managers[0]
+- name: Prepare shared networks, create secrets and deploy the Forgejo stack
+  hosts: swarm_control
+  gather_facts: false
   become: true
   roles:
+    - networks
     - secrets
     - stack
+
+- name: Check Forgejo and initialize its admin on the node with its local volume
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run Forgejo initialization when its node is reachable
+      ansible.builtin.include_role:
+        name: stack
+        tasks_from: bootstrap
+      when: inventory_hostname == stateful_node

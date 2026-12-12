@@ -1,0 +1,39 @@
+---
+- name: Wait until forgejo reports healthy through the routing mesh
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:{{ forgejo_http_port }}/api/healthz"
+    status_code: 200
+  register: health
+  retries: 60
+  delay: 5
+  until: health.status == 200
+
+- name: Make sure app.ini contains no secret values
+  ansible.builtin.shell: |
+    c=$(docker ps -q -f name={{ stack_name }}_forgejo | head -1)
+    if docker exec "$c" grep -qE '^(PASSWD|SECRET_KEY|INTERNAL_TOKEN|JWT_SECRET|LFS_JWT_SECRET)[[:space:]]*=[[:space:]]*[^[:space:]]' /data/gitea/conf/app.ini; then
+      echo "plaintext secret found in app.ini"; exit 1
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Check whether the admin user exists
+  ansible.builtin.shell: |
+    set -o pipefail
+    c=$(docker ps -q -f name={{ stack_name }}_forgejo | head -1)
+    docker exec -u git "$c" forgejo admin user list --admin | awk 'NR>1{print $2}' | grep -qx {{ forgejo_admin_user }}
+  args:
+    executable: /bin/bash
+  register: admin_check
+  changed_when: false
+  failed_when: false
+
+- name: Create the admin user (password is read from the docker secret inside the container)
+  ansible.builtin.shell: |
+    c=$(docker ps -q -f name={{ stack_name }}_forgejo | head -1)
+    docker exec -u git "$c" sh -c 'forgejo admin user create --admin --username {{ forgejo_admin_user }} --email {{ forgejo_admin_email }} --must-change-password=false --password "$(cat /run/secrets/admin_password)"'
+  args:
+    executable: /bin/bash
+  when: admin_check.rc != 0
+  no_log: true

@@ -1,0 +1,39 @@
+---
+- name: Check that the floating addresses do not overlap the inventory
+  ansible.builtin.assert:
+    that:
+      - public_vip != backend_vip
+      - public_vip not in manager_addresses
+      - backend_vip not in manager_addresses
+  vars:
+    manager_addresses: "{{ groups['managers'] | map('extract', hostvars, 'node_ip') | list }}"
+  run_once: true
+
+- name: Find the interface on the private network
+  ansible.builtin.set_fact:
+    private_interface: >-
+      {{ ansible_facts.interfaces | map('extract', ansible_facts)
+         | selectattr('ipv4', 'defined') | selectattr('ipv4.address', 'equalto', private_ip)
+         | map(attribute='device') | first }}
+
+- name: Install Keepalived
+  ansible.builtin.apt:
+    name: keepalived
+    state: present
+
+- name: Configure floating addresses
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0644"
+    validate: /usr/sbin/keepalived --config-test -f %s
+  notify: Reload keepalived
+
+- name: Enable the floating addresses
+  ansible.builtin.service:
+    name: keepalived
+    state: started
+    enabled: true
+
+- name: Apply pending Keepalived configuration
+  ansible.builtin.meta: flush_handlers

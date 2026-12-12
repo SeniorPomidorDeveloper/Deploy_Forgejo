@@ -1,13 +1,26 @@
 ---
-swarm_leader: "{{ groups['managers'][0] }}"
 private_ip: "{{ node_ip }}"
 stack_name: forgejo
+stack_directory: /opt/stack
+stateful_node: "{{ groups['managers'][0] }}"
+public_vip: 192.168.56.20
+backend_vip: 192.168.56.21
+private_prefix: 24
+swarm_networks:
+  frontend:
+    subnet: 10.10.1.0/24
+    internal: false
+  backend:
+    subnet: 10.10.2.0/24
+    internal: true
+  monitoring:
+    subnet: 10.10.3.0/24
+    internal: true
 forgejo_image: codeberg.org/forgejo/forgejo:15.0.10
-postgres_image: postgres:16-alpine
-redis_image: redis:7-alpine
+postgres_image: postgres:16.16-alpine3.25
+redis_image: redis:7.4.12-alpine3.22
 forgejo_admin_user: forgejo_admin
 forgejo_admin_email: admin@example.local
 forgejo_http_port: 3000
 forgejo_ssh_port: 2222
-forgejo_root_url: "http://{{ hostvars[swarm_leader].private_ip }}:{{ forgejo_http_port }}/"
-stateful_node: "{{ swarm_leader }}"
+forgejo_root_url: "http://{{ public_vip }}:{{ forgejo_http_port }}/"

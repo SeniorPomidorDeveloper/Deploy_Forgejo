@@ -1,0 +1,23 @@
+---
+- name: Find reachable managers
+  hosts: managers
+  gather_facts: false
+  tasks:
+    - name: Check the Ansible connection
+      ansible.builtin.ping:
+      register: manager_connection
+      ignore_unreachable: true
+
+    - name: Group reachable managers
+      ansible.builtin.group_by:
+        key: reachable_managers
+      changed_when: false
+      when: manager_connection.ping | default('') == 'pong'
+
+    - name: Check reachable manager count
+      ansible.builtin.assert:
+        that:
+          - groups.get('reachable_managers', []) | length > groups['managers'] | length // 2
+        fail_msg: A majority of inventory managers must be reachable to provision the swarm.
+      run_once: true
+      any_errors_fatal: true

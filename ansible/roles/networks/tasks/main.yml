@@ -1,0 +1,31 @@
+---
+- name: Inspect cluster networks
+  community.docker.docker_network_info:
+    name: "{{ stack_name }}_{{ item.key }}"
+  loop: "{{ swarm_networks | dict2items }}"
+  register: existing_networks
+
+- name: Validate existing overlay networks
+  ansible.builtin.assert:
+    that:
+      - item.network.Driver == 'overlay'
+      - item.network.Scope == 'swarm'
+      - item.network.Internal == item.item.value.internal
+      - item.network.IPAM.Config | map(attribute='Subnet') | list == [item.item.value.subnet]
+    fail_msg: "Existing network {{ item.network.Name }} has incompatible settings."
+    quiet: true
+  loop: "{{ existing_networks.results | selectattr('exists') | list }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: Create missing overlay networks
+  community.docker.docker_network:
+    name: "{{ stack_name }}_{{ item.item.key }}"
+    driver: overlay
+    internal: "{{ item.item.value.internal }}"
+    ipam_config:
+      - subnet: "{{ item.item.value.subnet }}"
+    state: present
+  loop: "{{ existing_networks.results | rejectattr('exists') | list }}"
+  loop_control:
+    label: "{{ item.item.key }}"

@@ -1,0 +1,19 @@
+{% for name, address in [('BDZ_PUBLIC', public_vip), ('BDZ_BACKEND', backend_vip)] %}
+vrrp_instance {{ name }} {
+    state BACKUP
+    interface {{ private_interface }}
+    virtual_router_id {{ 53 + loop.index0 }}
+    priority {{ 150 - groups['managers'].index(inventory_hostname) * 10 }}
+    advert_int 1
+    nopreempt
+    unicast_src_ip {{ private_ip }}
+    unicast_peer {
+{% for manager in groups['managers'] if manager != inventory_hostname %}
+        {{ hostvars[manager].private_ip }}
+{% endfor %}
+    }
+    virtual_ipaddress {
+        {{ address }}/{{ private_prefix }} dev {{ private_interface }}
+    }
+}
+{% endfor %}
