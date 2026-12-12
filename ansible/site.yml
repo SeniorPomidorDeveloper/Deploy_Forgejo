@@ -103,3 +103,19 @@
     - ansible.builtin.import_role:
         name: stack
         tasks_from: bootstrap
+
+- name: Prepare host tools for monitoring containers
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  tasks:
+    - ansible.builtin.apt:
+        name: busybox-static
+        state: present
+
+- name: Deploy metrics, dashboards and centralized logs
+  hosts: swarm_control
+  gather_facts: false
+  become: true
+  roles:
+    - monitoring

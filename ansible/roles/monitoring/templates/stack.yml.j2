@@ -1,0 +1,170 @@
+version: "3.8"
+
+services:
+  node-exporter:
+    image: {{ node_exporter_image }}
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=:9100
+    volumes:
+      - /:/host:ro,rslave
+    networks: [host]
+    deploy:
+      mode: global
+      resources:
+        limits: {memory: 64M, cpus: "0.20"}
+
+  cadvisor:
+    image: {{ cadvisor_image }}
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    networks: [monitoring]
+    command: [--docker_only=true, --housekeeping_interval=30s]
+    deploy:
+      mode: global
+      resources:
+        limits: {memory: 192M, cpus: "0.25"}
+
+  prometheus:
+    image: {{ prometheus_image }}
+    user: "0"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    configs:
+      - {source: prometheus, target: /etc/prometheus/prometheus.yml}
+    volumes:
+      - prometheus_data:/prometheus
+    networks: [monitoring, backend_access]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 2
+      placement:
+        max_replicas_per_node: 1
+      resources:
+        limits: {memory: 384M, cpus: "0.50"}
+
+  loki:
+    image: {{ loki_image }}
+    user: "0"
+    entrypoint: ["/bin/busybox", "sh", "-ec"]
+    command:
+      - |
+        umask 077
+        /bin/busybox sed -e "s/__S3_ID__/$$(/bin/busybox cat /run/secrets/loki_s3_id)/g" -e "s/__S3_SECRET__/$$(/bin/busybox cat /run/secrets/loki_s3_secret)/g" /etc/loki/template.yml >/run/loki/config.yml
+        exec /usr/bin/loki -config.file=/run/loki/config.yml
+    configs:
+      - {source: loki, target: /etc/loki/template.yml}
+    secrets: [loki_s3_id, loki_s3_secret]
+    volumes:
+      - loki_data:/loki
+      - /bin/busybox:/bin/busybox:ro
+      - {type: tmpfs, target: /run/loki}
+    networks: [monitoring, backend_access]
+    healthcheck:
+      test: [CMD, /bin/busybox, wget, -q, -O, /dev/null, "http://127.0.0.1:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 75s
+    deploy:
+      mode: global
+      resources:
+        limits: {memory: 384M, cpus: "0.50"}
+
+  alloy:
+    image: {{ alloy_image }}
+    command: [run, --storage.path=/var/lib/alloy, "--server.http.listen-addr=0.0.0.0:12345", /etc/alloy/config.alloy]
+    environment:
+      BDZ_NODE: "{% raw %}{{.Node.Hostname}}{% endraw %}"
+    configs:
+      - {source: alloy, target: /etc/alloy/config.alloy}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_positions:/var/lib/alloy
+    networks: [monitoring]
+    deploy:
+      mode: global
+      resources:
+        limits: {memory: 192M, cpus: "0.25"}
+
+  grafana:
+    image: {{ grafana_image }}
+    environment:
+      GF_DATABASE_TYPE: postgres
+      GF_DATABASE_HOST: "{{ backend_vip }}:15432"
+      GF_DATABASE_NAME: grafana
+      GF_DATABASE_USER: grafana
+      GF_DATABASE_SSL_MODE: disable
+      GF_DATABASE_PASSWORD__FILE: /run/secrets/grafana_db_password
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_SECRET_KEY__FILE: /run/secrets/grafana_security_key
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SERVER_ROOT_URL: "{{ forgejo_root_url }}grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_UNIFIED_ALERTING_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    secrets: [grafana_db_password, grafana_admin_password, grafana_security_key]
+    configs:
+      - {source: datasources, target: /etc/grafana/provisioning/datasources/bdz.yml}
+      - {source: dashboard_provider, target: /etc/grafana/provisioning/dashboards/bdz.yml}
+      - {source: dashboard, target: /etc/grafana/dashboards/bdz.json}
+    networks: [monitoring, frontend]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/grafana/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 2
+      placement:
+        max_replicas_per_node: 1
+      labels:
+        traefik.enable: "true"
+        traefik.http.routers.grafana.rule: "PathPrefix(`/grafana/`)"
+        traefik.http.routers.grafana.entrypoints: websecure
+        traefik.http.routers.grafana.tls: "true"
+        traefik.http.services.grafana.loadbalancer.server.port: "3000"
+        traefik.http.services.grafana.loadbalancer.healthcheck.path: /grafana/api/health
+      resources:
+        limits: {memory: 256M, cpus: "0.35"}
+
+networks:
+  host:
+    external: true
+  monitoring:
+    external: true
+    name: {{ stack_name }}_monitoring
+  frontend:
+    external: true
+    name: {{ stack_name }}_frontend
+  backend_access:
+    driver: overlay
+
+volumes:
+  prometheus_data:
+  loki_data:
+  alloy_positions:
+
+configs:
+{% for key, name in monitoring_configs.items() %}
+  {{ key }}:
+    external: true
+    name: {{ name }}
+{% endfor %}
+
+secrets:
+{% for key in ['grafana_db_password', 'grafana_admin_password', 'grafana_security_key', 'loki_s3_id', 'loki_s3_secret'] %}
+  {{ key }}:
+    external: true
+{% endfor %}

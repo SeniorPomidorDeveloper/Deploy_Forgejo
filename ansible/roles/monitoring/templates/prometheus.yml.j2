@@ -1,0 +1,38 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+{% for job, target, port in [
+    ('containers', 'cadvisor', 8080),
+    ('loki', 'loki', 3100), ('alloy', 'alloy', 12345)] %}
+  - job_name: {{ job }}
+    dns_sd_configs:
+      - names: [tasks.{{ target }}]
+        type: A
+        port: {{ port }}
+{% endfor %}
+  - job_name: nodes
+    static_configs:
+{% for node in groups['managers'] %}
+      - targets: ["{{ hostvars[node].node_ip }}:9100"]
+        labels: {node: {{ node }}}
+{% endfor %}
+  - job_name: patroni
+    static_configs:
+{% for node in groups['managers'] %}
+      - targets: ["{{ hostvars[node].node_ip }}:8008"]
+        labels: {node: {{ node }}}
+{% endfor %}
+  - job_name: etcd
+    static_configs:
+{% for node in groups['managers'] %}
+      - targets: ["{{ hostvars[node].node_ip }}:2379"]
+        labels: {node: {{ node }}}
+{% endfor %}
+  - job_name: garage
+    static_configs:
+{% for node in groups['managers'] %}
+      - targets: ["{{ hostvars[node].node_ip }}:3903"]
+        labels: {node: {{ node }}}
+{% endfor %}

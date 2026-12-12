@@ -1,0 +1,54 @@
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  path_prefix: /loki
+  replication_factor: 3
+  ring:
+    kvstore:
+      store: memberlist
+
+memberlist:
+  join_members: [tasks.loki]
+  abort_if_cluster_join_fails: false
+
+schema_config:
+  configs:
+    - from: "2024-01-01"
+      store: tsdb
+      object_store: s3
+      schema: v13
+      index:
+        prefix: loki_
+        period: 24h
+
+storage_config:
+  aws:
+    endpoint: "{{ backend_vip }}:9000"
+    region: garage
+    bucketnames: loki
+    access_key_id: __S3_ID__
+    secret_access_key: __S3_SECRET__
+    s3forcepathstyle: true
+    insecure: true
+  tsdb_shipper:
+    active_index_directory: /loki/index
+    cache_location: /loki/cache
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: s3
+
+limits_config:
+  retention_period: 168h
+  ingestion_rate_mb: 2
+  ingestion_burst_size_mb: 4
+  per_stream_rate_limit: 512KB
+  max_query_parallelism: 4
+
+ingester:
+  wal:
+    dir: /loki/wal

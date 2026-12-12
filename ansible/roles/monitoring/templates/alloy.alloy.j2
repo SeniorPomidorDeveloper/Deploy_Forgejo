@@ -1,0 +1,38 @@
+discovery.docker "local" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+}
+
+discovery.relabel "containers" {
+  targets = []
+  rule {
+    target_label = "node"
+    replacement = sys.env("BDZ_NODE")
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "/(.*)"
+    target_label = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_stack_namespace"]
+    target_label = "stack"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+    target_label = "service"
+  }
+}
+
+loki.source.docker "local" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.docker.local.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to = [loki.write.cluster.receiver]
+}
+
+loki.write "cluster" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

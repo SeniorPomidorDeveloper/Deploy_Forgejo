@@ -3,9 +3,9 @@ delete table inet bdz_ha
 table inet bdz_ha {
     chain input {
         type filter hook input priority -10; policy accept;
-        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903} iifname "lo" accept
-        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903} ip saddr { {{ groups['managers'] | map('extract', hostvars, 'node_ip') | join(', ') }} } accept
-        tcp dport {15432, 6379, 26380, 9000, 3903, 8008, 2379} iifname "docker_gwbridge" accept
-        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903} drop
+        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903, 9100} iifname "lo" accept
+        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903, 9100} ip saddr { {{ groups['managers'] | map('extract', hostvars, 'node_ip') | join(', ') }} } accept
+        tcp dport {15432, 6379, 26380, 9000, 3903, 8008, 2379, 9100} iifname "docker_gwbridge" accept
+        tcp dport {2379, 2380, 5432, 6379, 8008, 15432, 26379, 26380, 9000, 3900, 3901, 3903, 9100} drop
     }
 }

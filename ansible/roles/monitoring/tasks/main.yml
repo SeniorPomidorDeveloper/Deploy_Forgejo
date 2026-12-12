@@ -1,0 +1,34 @@
+---
+- name: Publish monitoring configurations
+  community.docker.docker_config:
+    name: "bdz_{{ item.key }}"
+    data: "{{ lookup('ansible.builtin.template', item.value) }}"
+    rolling_versions: true
+    versions_to_keep: 5
+  loop: "{{ monitoring_templates | dict2items }}"
+  register: monitoring_config_results
+  vars:
+    monitoring_templates:
+      prometheus: prometheus.yml.j2
+      loki: loki.yml.j2
+      alloy: alloy.alloy.j2
+      datasources: datasources.yml.j2
+      dashboard_provider: dashboard-provider.yml.j2
+      dashboard: dashboard.json.j2
+
+- name: Index the published configurations
+  ansible.builtin.set_fact:
+    monitoring_configs: "{{ dict(monitoring_config_results.results | map(attribute='item.key') | zip(monitoring_config_results.results | map(attribute='config_name'))) }}"
+
+- name: Install the monitoring stack definition
+  ansible.builtin.template:
+    src: stack.yml.j2
+    dest: "{{ stack_directory }}/monitoring.yml"
+    mode: "0644"
+
+- name: Deploy monitoring services
+  community.docker.docker_stack:
+    name: monitoring
+    compose: ["{{ stack_directory }}/monitoring.yml"]
+    state: present
+    prune: true

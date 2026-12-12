@@ -1,0 +1,31 @@
+{% set graphs = [
+  ('CPU ВМ (%)', '100 * (1 - avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])))'),
+  ('RAM ВМ (%)', '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)'),
+  ('Входящий трафик ВМ (байт/с)', 'sum by(instance)(rate(node_network_receive_bytes_total{device!="lo"}[5m]))'),
+  ('CPU сервисов (ядра)', 'sum by(container_label_com_docker_swarm_service_name)(rate(container_cpu_usage_seconds_total{container_label_com_docker_swarm_service_name!=""}[5m]))'),
+  ('Память сервисов (байт)', 'sum by(container_label_com_docker_swarm_service_name)(container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=""})'),
+  ('Состояние PostgreSQL (1 = primary)', 'patroni_primary'),
+  ('Задержка реплик PostgreSQL (байт)', 'clamp_min(scalar(max(patroni_xlog_location * on(instance) patroni_primary)) - patroni_xlog_replayed_location, 0)'),
+  ('Участники etcd, видящие лидера', 'sum(etcd_server_has_leader)'),
+  ('Доступность участников Garage', 'up{job="garage"}'),
+  ('Доступность сборщиков и Loki', 'up{job=~"loki|alloy"}')
+] %}
+{
+  "title": "Состояние стенда БДЗ",
+  "uid": "bdz-overview",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+{% for title, query in graphs %}
+    {
+      "id": {{ loop.index }},
+      "type": "timeseries",
+      "title": {{ title | to_json(ensure_ascii=false) }},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": {{ (loop.index0 % 2) * 12 }}, "y": {{ (loop.index0 // 2) * 8 }}, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": {{ query | to_json }}}]
+    }{{ ',' if not loop.last else '' }}
+{% endfor %}
+  ]
+}
