@@ -1,0 +1,68 @@
+---
+- name: Wait for the Garage RPC seed
+  ansible.builtin.wait_for:
+    path: /run/bdz-ha/garage_rpc_seed
+
+- name: Locate the dedicated Garage disk
+  ansible.builtin.shell: |
+    lsblk -Jbpo NAME,SIZE,TYPE,FSTYPE,LABEL | python3 -c '
+    import json, sys
+    devices = json.load(sys.stdin)["blockdevices"]
+    matches = [d["name"] for d in devices if d["type"] == "disk"
+               and (d["label"] == "bdz-garage" or
+                    (d["size"] == {{ vm_garage_disk_size | regex_replace("GB$", "") | int * 1024**3 }}
+                     and not d.get("children") and not d["fstype"]))]
+    if len(matches) != 1:
+        sys.exit("Expected exactly one dedicated Garage disk")
+    print(matches[0])'
+  register: garage_disk
+  changed_when: false
+
+- name: Create the Garage filesystem on the dedicated disk
+  community.general.filesystem:
+    dev: "{{ garage_disk.stdout }}"
+    fstype: ext4
+    opts: -L bdz-garage
+
+- name: Mount the Garage data disk before starting the container
+  ansible.posix.mount:
+    path: /var/lib/bdz-garage
+    src: LABEL=bdz-garage
+    fstype: ext4
+    state: mounted
+
+- name: Derive Garage's hexadecimal RPC secret
+  ansible.builtin.shell: |
+    umask 077
+    sha256sum /run/bdz-ha/garage_rpc_seed | cut -d ' ' -f1 > /var/lib/bdz-garage/rpc.new
+    mv /var/lib/bdz-garage/rpc.new /var/lib/bdz-garage/rpc
+  args:
+    creates: /var/lib/bdz-garage/rpc
+  no_log: true
+
+- name: Configure the Garage member
+  ansible.builtin.template:
+    src: garage.toml.j2
+    dest: /var/lib/bdz-garage/garage.toml
+    mode: "0600"
+  register: garage_config
+
+- name: Start this Garage member
+  community.docker.docker_container:
+    name: bdz-garage
+    image: "{{ garage_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    command: [server]
+    restart: "{{ garage_config.changed }}"
+    volumes:
+      - /var/lib/bdz-garage:/storage
+      - /var/lib/bdz-garage/garage.toml:/etc/garage.toml:ro
+
+- name: Read the persistent identity of this member
+  ansible.builtin.command: docker exec bdz-garage /garage node id -q
+  register: garage_identity
+  retries: 20
+  delay: 2
+  until: garage_identity.rc == 0 and '@' in garage_identity.stdout
+  changed_when: false

@@ -1,0 +1,59 @@
+---
+- name: Connect the known Garage members
+  ansible.builtin.command:
+    argv: [docker, exec, bdz-garage, /garage, node, connect, "{{ hostvars[item].garage_identity.stdout | trim }}"]
+  loop: "{{ groups['reachable_managers'] | difference([inventory_hostname]) }}"
+  changed_when: false
+
+- name: Read the applied Garage layout
+  ansible.builtin.command: docker exec bdz-garage /garage layout show
+  register: garage_layout
+  changed_when: false
+
+- name: Bootstrap the initial layout
+  when: "'Current cluster layout version: 0' in garage_layout.stdout"
+  block:
+    - name: Require all members for the initial layout
+      ansible.builtin.assert:
+        that: groups['reachable_managers'] | sort == groups['managers'] | sort
+
+    - name: Assign storage to each VM as a separate zone
+      ansible.builtin.command:
+        argv: [docker, exec, bdz-garage, /garage, layout, assign, -z, "{{ item }}", -c, 5G, "{{ (hostvars[item].garage_identity.stdout | trim).split('@')[0] }}"]
+      loop: "{{ groups['managers'] }}"
+
+    - name: Commit the initial layout
+      ansible.builtin.command: docker exec bdz-garage /garage layout apply --version 1
+
+- name: Wait for the S3 quorum
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:3903/health"
+  register: garage_health
+  until: garage_health.status == 200
+  retries: 30
+  delay: 2
+
+- name: Provision each client's S3 access
+  ansible.builtin.include_tasks: bucket.yml
+  loop: "{{ garage_buckets }}"
+  loop_control:
+    loop_var: bucket
+
+- name: Format the JuiceFS volume once
+  ansible.builtin.shell: |
+    set -e
+    if /usr/local/bin/juicefs status {{ juicefs_meta_url | quote }} >/dev/null 2>&1; then
+      exit 0
+    fi
+    /usr/local/bin/juicefs format --storage s3 --bucket {{ (garage_endpoint + '/juicefs') | quote }} {{ juicefs_meta_url | quote }} bdz
+    echo formatted
+  args:
+    executable: /bin/bash
+  environment:
+    META_PASSWORD_FILE: /run/bdz-ha/juicefs_db_password
+    ACCESS_KEY: "{{ juicefs_s3_id }}"
+    SECRET_KEY: "{{ juicefs_s3_secret }}"
+    AWS_REGION: garage
+  register: juicefs_format
+  changed_when: "'formatted' in juicefs_format.stdout"
+  no_log: true

@@ -56,6 +56,38 @@
         name: ha
         tasks_from: provision
 
+- name: Install Garage members and JuiceFS clients
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  roles:
+    - storage
+  tasks:
+    - ansible.builtin.import_role:
+        name: storage
+        tasks_from: client
+
+- name: Provision S3 and the shared filesystem
+  hosts: swarm_control
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: storage
+        tasks_from: configure
+
+- name: Mount JuiceFS on the application nodes
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: storage
+        tasks_from: mount
+
 - name: Deploy Forgejo using the replicated backends
   hosts: swarm_control
   gather_facts: false

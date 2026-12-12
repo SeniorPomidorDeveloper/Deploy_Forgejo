@@ -22,3 +22,11 @@ listen redis-sentinel
 {% for node in groups['managers'] %}
     server {{ node }} {{ hostvars[node].node_ip }}:26379 check
 {% endfor %}
+
+listen garage-s3
+    bind {{ backend_vip }}:9000
+    option httpchk GET /health
+    http-check expect status 200
+{% for node in groups['managers'] %}
+    server {{ node }} {{ hostvars[node].node_ip }}:3900 check port 3903 inter 2s fall 2 rise 1
+{% endfor %}

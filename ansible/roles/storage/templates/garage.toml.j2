@@ -1,0 +1,14 @@
+metadata_dir = "/storage/meta"
+data_dir = "/storage/data"
+db_engine = "lmdb"
+replication_factor = 3
+rpc_bind_addr = "{{ private_ip }}:3901"
+rpc_public_addr = "{{ private_ip }}:3901"
+rpc_secret_file = "/storage/rpc"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "{{ private_ip }}:3900"
+
+[admin]
+api_bind_addr = "{{ private_ip }}:3903"

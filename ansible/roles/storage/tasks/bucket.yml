@@ -1,0 +1,38 @@
+---
+- name: Find the S3 bucket and key
+  ansible.builtin.command: "docker exec bdz-garage /garage {{ item }} info {{ bucket }}"
+  loop: [bucket, key]
+  register: garage_existing
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Create the missing bucket or key
+  ansible.builtin.command: "docker exec bdz-garage /garage {{ item.item }} create {{ bucket }}"
+  loop: "{{ garage_existing.results }}"
+  when: item.rc != 0
+  no_log: true
+
+- name: Grant access to the matching bucket
+  ansible.builtin.command: "docker exec bdz-garage /garage bucket allow --read --write {{ bucket }} --key {{ bucket }}"
+  changed_when: false
+
+- name: Read the S3 credentials
+  ansible.builtin.command: "docker exec bdz-garage /garage key info --show-secret {{ bucket }}"
+  register: garage_key
+  changed_when: false
+  no_log: true
+
+- name: Publish credentials as Swarm secrets
+  community.docker.docker_secret:
+    name: "{{ bucket }}_s3_{{ item.key }}"
+    data: "{{ (garage_key.stdout | regex_findall(item.value) | first) }}"
+  loop: "{{ {'id': '(?m)^\\s*Key ID:\\s*(GK[0-9a-f]+)', 'secret': '(?m)^\\s*Secret key:\\s*([0-9a-f]+)'} | dict2items }}"
+  no_log: true
+
+- name: Pass the JuiceFS credentials to the format task
+  ansible.builtin.set_fact:
+    juicefs_s3_id: "{{ garage_key.stdout | regex_search('GK[0-9a-f]+') }}"
+    juicefs_s3_secret: "{{ garage_key.stdout | regex_search('[0-9a-f]{64}') }}"
+  when: bucket == 'juicefs'
+  no_log: true
