@@ -8,6 +8,9 @@
     state: directory
     mode: "0755"
 
+- name: Configure ingress and application startup
+  ansible.builtin.import_tasks: ingress.yml
+
 - name: Render stack file
   ansible.builtin.template:
     src: forgejo.yml.j2

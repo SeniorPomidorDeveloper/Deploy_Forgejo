@@ -95,13 +95,11 @@
   roles:
     - stack
 
-- name: Check Forgejo and initialize its admin on the node with its local volume
-  hosts: reachable_managers
+- name: Initialize Forgejo through its ingress
+  hosts: swarm_control
   gather_facts: false
   become: true
   tasks:
-    - name: Run Forgejo initialization when its node is reachable
-      ansible.builtin.include_role:
+    - ansible.builtin.import_role:
         name: stack
         tasks_from: bootstrap
-      when: inventory_hostname == stateful_node

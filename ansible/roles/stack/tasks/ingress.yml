@@ -1,0 +1,68 @@
+---
+- name: Inspect shared ingress keys
+  ansible.builtin.command: "docker secret inspect {{ item }}"
+  loop: [bdz_tls_crt, bdz_tls_key, bdz_ssh_key]
+  register: ingress_keys
+  changed_when: false
+  failed_when: false
+
+- name: Generate the shared ingress credentials for this lab
+  when: ingress_keys.results | selectattr('rc', 'ne', 0) | list | length > 0
+  block:
+    - name: Require a consistent set of ingress secrets
+      ansible.builtin.assert:
+        that: ingress_keys.results | selectattr('rc', 'eq', 0) | list | length == 0
+
+    - name: Create a runtime directory for key generation
+      ansible.builtin.tempfile:
+        path: /run
+        state: directory
+      register: ingress_temp
+
+    - name: Create the HTTPS certificate and SSH host key
+      ansible.builtin.shell: |
+        set -eu
+        openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj '/CN={{ public_vip }}' -addext 'subjectAltName=IP:{{ public_vip }}' -keyout bdz_tls_key -out bdz_tls_crt
+        ssh-keygen -q -t ed25519 -N '' -f bdz_ssh_key
+      args:
+        chdir: "{{ ingress_temp.path }}"
+      no_log: true
+
+    - name: Load the generated credentials
+      ansible.builtin.slurp:
+        src: "{{ ingress_temp.path }}/{{ item }}"
+      loop: [bdz_tls_crt, bdz_tls_key, bdz_ssh_key]
+      register: ingress_data
+      no_log: true
+
+    - name: Store the generated credentials
+      community.docker.docker_secret:
+        name: "{{ item.item }}"
+        data: "{{ item.content | b64decode }}"
+      loop: "{{ ingress_data.results }}"
+      no_log: true
+  always:
+    - name: Clean up key generation files
+      ansible.builtin.file:
+        path: "{{ ingress_temp.path }}"
+        state: absent
+      when: ingress_temp.path is defined
+
+- name: Publish the Forgejo startup script and Traefik TLS configuration
+  community.docker.docker_config:
+    name: "{{ item.key }}"
+    data: "{{ item.value }}"
+    rolling_versions: true
+    versions_to_keep: 5
+  loop: "{{ ingress_configs | dict2items }}"
+  register: ingress_published
+  vars:
+    ingress_configs:
+      bdz_forgejo_start: "{{ lookup('ansible.builtin.file', role_path ~ '/files/start-forgejo.sh') }}"
+      bdz_traefik_tls: |
+        tls:
+          stores:
+            default:
+              defaultCertificate:
+                certFile: /run/secrets/bdz_tls_crt
+                keyFile: /run/secrets/bdz_tls_key

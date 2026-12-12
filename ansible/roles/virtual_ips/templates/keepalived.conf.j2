@@ -1,3 +1,15 @@
+vrrp_script bdz_ingress {
+    script "/usr/bin/curl -kfSs --max-time 2 https://127.0.0.1/api/healthz"
+    user root
+    interval 3
+    fall 2
+    rise 2
+}
+
+global_defs {
+    enable_script_security
+}
+
 {% for name, address in [('BDZ_PUBLIC', public_vip), ('BDZ_BACKEND', backend_vip)] %}
 vrrp_instance {{ name }} {
     state BACKUP
@@ -12,6 +24,11 @@ vrrp_instance {{ name }} {
         {{ hostvars[manager].private_ip }}
 {% endfor %}
     }
+{% if name == "BDZ_PUBLIC" %}
+    track_script {
+        bdz_ingress
+    }
+{% endif %}
     virtual_ipaddress {
         {{ address }}/{{ private_prefix }} dev {{ private_interface }}
     }

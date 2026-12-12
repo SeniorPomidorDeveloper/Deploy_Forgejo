@@ -1,11 +1,42 @@
 version: "3.8"
 
 services:
+  traefik:
+    image: {{ traefik_image }}
+    command:
+      - --providers.swarm.exposedbydefault=false
+      - --providers.swarm.network={{ stack_name }}_frontend
+      - --providers.file.filename=/etc/traefik/tls.yml
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.ssh.address=:2222
+      - --entrypoints.health.address=:8082
+      - --ping=true
+      - --ping.entrypoint=health
+      - --accesslog=true
+    ports:
+      - {target: 443, published: 443, mode: host}
+      - {target: 2222, published: {{ forgejo_ssh_port }}, mode: host}
+    networks: [frontend]
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    secrets: [bdz_tls_crt, bdz_tls_key]
+    configs:
+      - {source: traefik_tls, target: /etc/traefik/tls.yml}
+    healthcheck:
+      test: [CMD, traefik, healthcheck, --ping, --ping.entrypoint=health, --entrypoints.health.address=:8082]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    deploy:
+      mode: global
+      placement:
+        constraints: [node.role == manager]
+
   forgejo:
     image: {{ forgejo_image }}
+    entrypoint: ["/bin/sh", "/start-forgejo"]
+    configs:
+      - {source: forgejo_start, target: /start-forgejo}
     environment:
-      USER_UID: "1000"
-      USER_GID: "1000"
       FORGEJO__database__DB_TYPE: postgres
       FORGEJO__database__HOST: pg-rw:15432
       FORGEJO__database__NAME: forgejo
@@ -25,7 +56,24 @@ services:
       FORGEJO__cache__HOST: "redis+sentinel://{{ backend_vip }}:26380/0?mastername=bdz"
       FORGEJO__session__PROVIDER: redis
       FORGEJO__session__PROVIDER_CONFIG: "redis+sentinel://{{ backend_vip }}:26380/1?mastername=bdz"
+      FORGEJO__server__START_SSH_SERVER: "true"
+      FORGEJO__server__SSH_LISTEN_PORT: "2222"
+      FORGEJO__server__SSH_SERVER_HOST_KEYS: /run/secrets/bdz_ssh_key
+      FORGEJO__server__LFS_START_SERVER: "true"
+      FORGEJO__repository__ROOT: /repositories
+      FORGEJO__storage__STORAGE_TYPE: minio
+      FORGEJO__storage__MINIO_ENDPOINT: "{{ backend_vip }}:9000"
+      FORGEJO__storage__MINIO_BUCKET: forgejo
+      FORGEJO__storage__MINIO_LOCATION: garage
+      FORGEJO__queue__TYPE: redis
+      FORGEJO__queue__CONN_STR: "redis+sentinel://{{ backend_vip }}:26380/2?mastername=bdz"
+      FORGEJO__indexer__ISSUE_INDEXER_TYPE: db
+      FORGEJO__indexer__REPO_INDEXER_ENABLED: "false"
+      FORGEJO__cron__ENABLED: "false"
     secrets:
+      - {source: bdz_ssh_key, uid: "1000", gid: "1000", mode: 0400}
+      - forgejo_s3_id
+      - forgejo_s3_secret
       - db_password
       - forgejo_secret_key
       - forgejo_internal_token
@@ -35,10 +83,11 @@ services:
     extra_hosts:
       - "pg-rw:{{ backend_vip }}"
     volumes:
-      - forgejo_data:/data
-    ports:
-      - "{{ forgejo_http_port }}:3000"
-      - "{{ forgejo_ssh_port }}:22"
+      - type: bind
+        source: {{ juicefs_mount }}/repositories
+        target: /repositories
+      - type: tmpfs
+        target: /run/forgejo
     networks:
       - frontend
       - backend
@@ -49,10 +98,22 @@ services:
       retries: 5
       start_period: 40s
     deploy:
-      replicas: 1
+      replicas: 2
       placement:
-        constraints:
-          - node.hostname == {{ stateful_node }}
+        constraints: [node.labels.juicefs == ready]
+        max_replicas_per_node: 1
+      labels:
+        traefik.enable: "true"
+        traefik.http.routers.forgejo.rule: "PathPrefix(`/`)"
+        traefik.http.routers.forgejo.entrypoints: websecure
+        traefik.http.routers.forgejo.service: forgejo
+        traefik.http.routers.forgejo.tls: "true"
+        traefik.http.services.forgejo.loadbalancer.server.port: "3000"
+        traefik.http.services.forgejo.loadbalancer.healthcheck.path: /api/healthz
+        traefik.tcp.routers.git-ssh.rule: "HostSNI(`*`)"
+        traefik.tcp.routers.git-ssh.service: git-ssh
+        traefik.tcp.routers.git-ssh.entrypoints: ssh
+        traefik.tcp.services.git-ssh.loadbalancer.server.port: "2222"
       restart_policy:
         condition: any
 
@@ -65,8 +126,13 @@ networks:
     external: true
     name: {{ stack_name }}_backend
 
-volumes:
-  forgejo_data:
+configs:
+  forgejo_start:
+    external: true
+    name: {{ ingress_published.results[0].config_name }}
+  traefik_tls:
+    external: true
+    name: {{ ingress_published.results[1].config_name }}
 
 secrets:
   db_password:
@@ -80,4 +146,14 @@ secrets:
   forgejo_lfs_jwt_secret:
     external: true
   admin_password:
+    external: true
+  bdz_tls_crt:
+    external: true
+  bdz_tls_key:
+    external: true
+  bdz_ssh_key:
+    external: true
+  forgejo_s3_id:
+    external: true
+  forgejo_s3_secret:
     external: true
