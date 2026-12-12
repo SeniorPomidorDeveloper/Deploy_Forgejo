@@ -29,6 +29,7 @@ Vagrant.configure("2") do |config|
           a.inventory_path = "ansible/inventory.yml"
           a.config_file = "ansible/ansible.cfg"
           a.limit = "all"
+          a.compatibility_mode = "2.0"
         end
       end
     end
