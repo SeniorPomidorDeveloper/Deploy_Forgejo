@@ -1,9 +1,12 @@
 ---
 all:
   vars:
-    vm_box: bento/ubuntu-22.04
+    vm_box: bdz/ubuntu-22.04-20261109
+    vm_box_url: https://cloud-images.ubuntu.com/jammy/20261109/jammy-server-cloudimg-amd64-vagrant.box
+    vm_box_sha256: e49acde608371878e2ad542affdbcbff2ee467b0232d8d3cc166195a9e716c10
     vm_memory: 3072
     vm_cpus: 2
+    vm_garage_disk_size: 8GB
     ansible_user: vagrant
     ansible_host: "{{ node_ip }}"
     ansible_ssh_private_key_file: "{{ playbook_dir }}/../.vagrant/machines/{{ inventory_hostname }}/virtualbox/private_key"
