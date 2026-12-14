@@ -50,6 +50,9 @@
     state: "{{ 'restarted' if patroni_config.changed or patroni_launcher.changed or patroni_unit.changed else 'started' }}"
   throttle: 1
 
+- name: Synchronize Patroni credentials and reload its configuration
+  ansible.builtin.import_tasks: patroni-credentials.yml
+
 - name: Bootstrap Redis and Sentinel
   ansible.builtin.import_tasks: redis.yml
 
