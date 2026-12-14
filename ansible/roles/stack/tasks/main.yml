@@ -1,7 +1,4 @@
 ---
-- name: Safeguard existing data before switching databases
-  ansible.builtin.import_tasks: migrate.yml
-
 - name: Create stack directory
   ansible.builtin.file:
     path: "{{ stack_directory }}"

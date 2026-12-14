@@ -24,7 +24,6 @@ forgejo_http_port: 3000
 forgejo_ssh_port: 2222
 forgejo_root_url: "https://{{ public_vip }}/"
 etcd_image: quay.io/coreos/etcd:v3.5.35
-ha_migrate_legacy: false
 garage_image: dxflrs/garage:v2.2.0
 garage_buckets: [juicefs, forgejo, loki]
 garage_region: garage
