@@ -10,9 +10,11 @@
   changed_when: false
 
 - name: Provision isolated databases and roles
-  ansible.builtin.script:
-    cmd: provision-databases.py
-  become_user: postgres
-  register: pg_provision
-  changed_when: pg_provision.stdout | trim | length > 0
-  no_log: true
+  ansible.builtin.include_tasks: provision-database.yml
+  loop:
+    - {name: forgejo, secret: db_password}
+    - {name: juicefs, secret: juicefs_db_password}
+    - {name: grafana, secret: grafana_db_password}
+  loop_control:
+    loop_var: application_database
+    label: "{{ application_database.name }}"
