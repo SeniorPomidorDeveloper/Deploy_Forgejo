@@ -5,6 +5,7 @@
     image: "{{ garage_image }}"
     network_mode: host
     restart_policy: unless-stopped
+    entrypoint: [/garage]
     command: [server]
     restart: "{{ garage_config.changed | default(false) }}"
     volumes:

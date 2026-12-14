@@ -42,6 +42,7 @@
 - name: Format the JuiceFS volume once
   ansible.builtin.shell: |
     set -e
+    export META_PASSWORD="$(cat /run/bdz-ha/juicefs_db_password)"
     if /usr/local/bin/juicefs status {{ juicefs_meta_url | quote }} >/dev/null 2>&1; then
       exit 0
     fi
@@ -50,7 +51,6 @@
   args:
     executable: /bin/bash
   environment:
-    META_PASSWORD_FILE: /run/bdz-ha/juicefs_db_password
     ACCESS_KEY: "{{ juicefs_s3_id }}"
     SECRET_KEY: "{{ juicefs_s3_secret }}"
     AWS_REGION: "{{ garage_region }}"

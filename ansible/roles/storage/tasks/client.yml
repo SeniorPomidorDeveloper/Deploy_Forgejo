@@ -16,6 +16,10 @@
     dest: "/opt/juicefs-{{ juicefs_version }}"
     remote_src: true
     creates: "/opt/juicefs-{{ juicefs_version }}/juicefs"
+  register: juicefs_download
+  retries: 4
+  delay: 10
+  until: juicefs_download is succeeded
 
 - name: Select the installed JuiceFS version
   ansible.builtin.file:

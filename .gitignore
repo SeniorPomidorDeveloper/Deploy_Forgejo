@@ -2,3 +2,15 @@
 .vault_pass
 *.retry
 *VBoxHeadless*.log
+__pycache__/
+/BDZ_Checklists.html
+/BDZ_Requirements.html
+/PLAN.md
+/README.md
+/stage1/
+/tests/
+/scripts/
+/test/
+/pyrightconfig.json
+/bdz-ansible-vagrant.tar.gz
+/ansible/roles/rolling/files/probe-update.py

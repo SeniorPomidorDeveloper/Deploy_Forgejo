@@ -1,9 +1,16 @@
 ---
+- name: Check the PostgreSQL package signing key
+  ansible.builtin.stat:
+    path: /etc/apt/keyrings/postgresql.asc
+  register: postgresql_signing_key
+
 - name: Configure the PostgreSQL package signing key
   ansible.builtin.get_url:
     url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
     dest: /etc/apt/keyrings/postgresql.asc
     mode: "0644"
+    timeout: 60
+  when: not postgresql_signing_key.stat.exists
 
 - name: Enable the PostgreSQL APT repository
   ansible.builtin.deb822_repository:

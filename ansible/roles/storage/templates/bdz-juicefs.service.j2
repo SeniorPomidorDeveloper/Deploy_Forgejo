@@ -2,9 +2,8 @@
 After=network-online.target docker.service haproxy.service
 Wants=network-online.target
 [Service]
-Environment=META_PASSWORD_FILE=/run/bdz-ha/juicefs_db_password
 Environment=AWS_REGION={{ garage_region }}
-ExecStart=/usr/local/bin/juicefs mount --no-usage-report --cache-size=256 --buffer-size=64 -o allow_other {{ juicefs_meta_url }} {{ juicefs_mount }}
+ExecStart=/bin/sh -ec 'export META_PASSWORD="$(cat /run/bdz-ha/juicefs_db_password)"; exec /usr/local/bin/juicefs mount --no-usage-report --cache-size=256 --buffer-size=64 -o allow_other {{ juicefs_meta_url }} {{ juicefs_mount }}'
 ExecStop=/usr/bin/umount {{ juicefs_mount }}
 Restart=on-failure
 RestartSec=5
