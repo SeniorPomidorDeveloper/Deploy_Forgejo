@@ -16,24 +16,49 @@
          | selectattr('ipv4', 'defined') | selectattr('ipv4.address', 'equalto', private_ip)
          | map(attribute='device') | first }}
 
-- name: Install Keepalived
-  ansible.builtin.apt:
-    name: keepalived
-    state: present
+- name: Create the Keepalived configuration directory
+  ansible.builtin.file:
+    path: /var/lib/bdz-keepalived
+    state: directory
+    mode: "0755"
+
+- name: Install the local Traefik health check
+  ansible.builtin.copy:
+    src: check-ingress
+    dest: /var/lib/bdz-keepalived/check-ingress
+    mode: "0755"
+  register: keepalived_check
 
 - name: Configure floating addresses
   ansible.builtin.template:
     src: keepalived.conf.j2
-    dest: /etc/keepalived/keepalived.conf
+    dest: /var/lib/bdz-keepalived/keepalived.conf
     mode: "0644"
-    validate: /usr/sbin/keepalived --config-test -f %s
-  notify: Reload keepalived
+  register: keepalived_config
 
-- name: Enable the floating addresses
-  ansible.builtin.service:
-    name: keepalived
+- name: Pull the official Ubuntu image for Keepalived
+  community.docker.docker_image:
+    name: "{{ system_services_image }}"
+    source: pull
+
+- name: Run Keepalived on the node network
+  community.docker.docker_container:
+    name: bdz-keepalived
+    image: "{{ system_services_image }}"
+    network_mode: host
+    capabilities: [NET_ADMIN, NET_RAW, NET_BROADCAST]
+    restart_policy: unless-stopped
+    recreate: "{{ keepalived_config.changed or keepalived_check.changed }}"
     state: started
-    enabled: true
-
-- name: Apply pending Keepalived configuration
-  ansible.builtin.meta: flush_handlers
+    entrypoint: [/bin/bash, -ec]
+    command_handling: correct
+    command:
+      - |
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y --no-install-recommends keepalived openssl
+        keepalived --config-test -f /etc/keepalived/keepalived.conf
+        exec keepalived --dont-fork --log-console -f /etc/keepalived/keepalived.conf
+    volumes:
+      - /var/lib/bdz-keepalived/keepalived.conf:/etc/keepalived/keepalived.conf:ro
+      - /var/lib/bdz-keepalived/check-ingress:/usr/local/bin/bdz-check-ingress:ro

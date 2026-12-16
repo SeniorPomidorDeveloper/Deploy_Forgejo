@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/timeout 3 /usr/bin/openssl s_client -connect 127.0.0.1:443 -brief </dev/null >/dev/null 2>&1

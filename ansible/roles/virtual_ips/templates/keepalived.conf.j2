@@ -1,5 +1,5 @@
 vrrp_script bdz_ingress {
-    script "/usr/bin/curl -kfSs --max-time 2 https://127.0.0.1/api/healthz"
+    script "/usr/local/bin/bdz-check-ingress"
     user root
     interval 3
     fall 2

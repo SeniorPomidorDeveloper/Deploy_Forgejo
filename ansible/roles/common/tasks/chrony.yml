@@ -1,0 +1,29 @@
+---
+- name: Disable the host time synchronization service
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    enabled: false
+    state: stopped
+
+- name: Pull the official Ubuntu image for time synchronization
+  community.docker.docker_image:
+    name: "{{ system_services_image }}"
+    source: pull
+
+- name: Run Chrony with access to the node clock
+  community.docker.docker_container:
+    name: bdz-chrony
+    image: "{{ system_services_image }}"
+    network_mode: host
+    capabilities: [SYS_TIME]
+    security_opts: [seccomp=unconfined]
+    restart_policy: unless-stopped
+    state: started
+    entrypoint: [/bin/bash, -ec]
+    command_handling: correct
+    command:
+      - |
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y --no-install-recommends chrony
+        exec chronyd -n -u root

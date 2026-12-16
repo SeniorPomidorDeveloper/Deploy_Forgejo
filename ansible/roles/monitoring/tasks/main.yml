@@ -2,7 +2,7 @@
 - name: Publish monitoring configurations
   community.docker.docker_config:
     name: "bdz_{{ item.key }}"
-    data: "{{ lookup('ansible.builtin.template', item.value) }}"
+    data: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/' ~ item.value) }}"
     rolling_versions: true
     versions_to_keep: 5
   loop: "{{ monitoring_templates | dict2items }}"

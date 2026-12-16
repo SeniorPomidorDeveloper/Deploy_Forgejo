@@ -19,6 +19,9 @@ swarm_networks:
 forgejo_image: codeberg.org/forgejo/forgejo:15.0.10
 redis_image: redis:7.4.12-alpine3.22
 keydb_image: eqalpha/keydb:x86_64_v6.3.4
+patroni_ttl: 20
+patroni_loop_wait: 3
+patroni_retry_timeout: 5
 forgejo_admin_user: forgejo_admin
 forgejo_admin_email: admin@example.local
 forgejo_http_port: 3000
@@ -29,7 +32,7 @@ garage_image: dxflrs/garage:v2.2.0
 garage_buckets: [juicefs, forgejo, loki]
 garage_region: garage
 garage_endpoint: "http://{{ backend_vip }}:9000"
-juicefs_version: "1.3.3"
+juicefs_version: "1.3.4"
 juicefs_mount: /mnt/bdz-juicefs
 juicefs_meta_url: "postgres://juicefs@{{ backend_vip }}:15432/juicefs?sslmode=disable"
 traefik_image: traefik:v3.6.13
@@ -39,3 +42,8 @@ cadvisor_image: ghcr.io/google/cadvisor:0.55.1
 grafana_image: grafana/grafana:12.4.0
 loki_image: grafana/loki:3.6.7
 alloy_image: grafana/alloy:v1.15.0
+
+patroni_image: ghcr.io/zalando/spilo-17:4.0-p3
+haproxy_image: haproxy:3.0-alpine
+juicefs_image: "juicedata/mount:ce-v{{ juicefs_version }}"
+system_services_image: ubuntu:22.04

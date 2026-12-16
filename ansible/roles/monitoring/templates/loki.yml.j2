@@ -13,6 +13,7 @@ common:
 memberlist:
   join_members: [tasks.loki]
   abort_if_cluster_join_fails: false
+  rejoin_interval: 30s
 
 schema_config:
   configs:
@@ -50,5 +51,6 @@ limits_config:
   max_query_parallelism: 4
 
 ingester:
+  autoforget_unhealthy: true
   wal:
     dir: /loki/wal

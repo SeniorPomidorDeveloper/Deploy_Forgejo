@@ -5,7 +5,6 @@
       - ca-certificates
       - curl
       - gnupg
-      - chrony
       - python3-pip
       - python3-debian
     update_cache: true
@@ -21,8 +20,3 @@
       {% endfor %}
       {{ backend_vip }} pg-rw garage-s3
 
-- name: Enable time synchronization
-  ansible.builtin.service:
-    name: chrony
-    state: started
-    enabled: true

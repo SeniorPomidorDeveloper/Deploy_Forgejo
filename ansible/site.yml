@@ -10,9 +10,17 @@
     - common
     - docker
     - swarm
-    - virtual_ips
 
-- name: Prepare host dependencies for PostgreSQL and Redis HA
+- name: Synchronize node clocks in containers
+  hosts: reachable_managers
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: common
+        tasks_from: chrony
+
+- name: Prepare host dependencies and the PostgreSQL image
   hosts: reachable_managers
   become: true
   any_errors_fatal: true
@@ -41,6 +49,36 @@
   any_errors_fatal: true
   roles:
     - ha
+
+- name: Start PostgreSQL on each node in turn
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: postgres
+
+- name: Start the floating addresses and database proxy
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - virtual_ips
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: proxy
+
+- name: Discover the PostgreSQL primary
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
   tasks:
     - ansible.builtin.import_role:
         name: ha
@@ -78,15 +116,16 @@
         name: storage
         tasks_from: configure
 
-- name: Mount JuiceFS on the application nodes
+- name: Mount JuiceFS on each application node in turn
   hosts: reachable_managers
   gather_facts: false
   become: true
+  serial: 1
   any_errors_fatal: true
   tasks:
     - ansible.builtin.import_role:
-        name: storage
-        tasks_from: mount
+        name: rolling
+        tasks_from: juicefs
 
 - name: Deploy Forgejo using the replicated backends
   hosts: swarm_control

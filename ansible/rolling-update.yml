@@ -13,13 +13,7 @@
           - item is regex(':[^:]+$|@sha256:[a-f0-9]{64}$')
           - not item.endswith(':latest')
         fail_msg: Bring all three managers online and use explicit image versions before updating.
-      loop: "{{ [etcd_image, redis_image, keydb_image, garage_image, forgejo_image, traefik_image, loki_image, prometheus_image, grafana_image, alloy_image, node_exporter_image, cadvisor_image] }}"
-      run_once: true
-
-    - ansible.builtin.assert:
-        that:
-          - rolling_postgres_packages is not defined or
-            (rolling_postgres_packages.keys() | list | sort == ['patroni', 'postgresql-16'])
+      loop: "{{ [etcd_image, redis_image, keydb_image, garage_image, forgejo_image, traefik_image, loki_image, prometheus_image, grafana_image, alloy_image, node_exporter_image, cadvisor_image, patroni_image, haproxy_image, juicefs_image, system_services_image] }}"
       run_once: true
 
     - name: Verify that each manager can query the Swarm
@@ -40,6 +34,16 @@
         name: rolling
         tasks_from: etcd
 
+- name: Prepare the PostgreSQL image before replacing any member
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: postgres-image
+
 - name: Update PostgreSQL 16 and Patroni one member at a time
   hosts: reachable_managers
   gather_facts: false
@@ -47,10 +51,9 @@
   serial: 1
   any_errors_fatal: true
   tasks:
-    - ansible.builtin.include_role:
+    - ansible.builtin.import_role:
         name: rolling
         tasks_from: postgres
-      when: rolling_postgres_packages is defined
 
 - name: Update KeyDB one member at a time
   hosts: reachable_managers
@@ -84,6 +87,29 @@
     - ansible.builtin.import_role:
         name: rolling
         tasks_from: juicefs
+
+- name: Update the backend proxy one member at a time
+  hosts: reachable_managers
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: ha
+        tasks_from: proxy
+
+- name: Update time synchronization and floating addresses one member at a time
+  hosts: reachable_managers
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - virtual_ips
+  tasks:
+    - ansible.builtin.import_role:
+        name: common
+        tasks_from: chrony
 
 - name: Update Swarm services in dependency order
   hosts: managers[0]
