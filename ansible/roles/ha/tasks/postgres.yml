@@ -1,0 +1,15 @@
+---
+- name: Inspect the PostgreSQL container before reconciling its image
+  community.docker.docker_container_info:
+    name: bdz-patroni
+  register: pg_existing
+
+- ansible.builtin.include_role:
+    name: rolling
+    tasks_from: postgres
+  when: pg_existing.exists
+
+- ansible.builtin.import_tasks: postgres-member.yml
+  when: not pg_existing.exists
+
+- ansible.builtin.import_tasks: patroni-credentials.yml

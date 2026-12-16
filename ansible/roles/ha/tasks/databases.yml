@@ -8,9 +8,11 @@
   retries: 30
   delay: 3
 
+- ansible.builtin.import_tasks: patroni-dynamic-config.yml
+
 - name: Wait for the backend proxy to select a primary
   ansible.builtin.command:
-    argv: [/usr/bin/pg_isready, -h, "{{ backend_vip }}", -p, "15432"]
+    argv: [docker, exec, bdz-patroni, /usr/lib/postgresql/16/bin/pg_isready, -h, "{{ backend_vip }}", -p, "15432"]
   register: pg_proxy
   until: pg_proxy.rc == 0
   retries: 30

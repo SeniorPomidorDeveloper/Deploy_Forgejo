@@ -1,0 +1,34 @@
+---
+- name: Render the HAProxy configuration
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /var/lib/bdz-images/haproxy.cfg
+    mode: "0644"
+  register: proxy_config
+
+- name: Pull the HAProxy image
+  community.docker.docker_image:
+    name: "{{ haproxy_image }}"
+    source: pull
+
+- name: Validate the HAProxy configuration in its image
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -v, /var/lib/bdz-images/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro, "{{ haproxy_image }}", haproxy, -c, -f, /usr/local/etc/haproxy/haproxy.cfg]
+  changed_when: false
+
+- name: Start the HAProxy container
+  community.docker.docker_container:
+    name: bdz-haproxy
+    image: "{{ haproxy_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    recreate: "{{ proxy_config.changed }}"
+    state: started
+    volumes:
+      - /var/lib/bdz-images/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+
+- name: Wait for the local PostgreSQL proxy port
+  ansible.builtin.wait_for:
+    host: "{{ private_ip }}"
+    port: 15432
+    timeout: 15

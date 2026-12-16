@@ -1,0 +1,30 @@
+---
+- name: Read the PostgreSQL numeric host identity
+  ansible.builtin.getent:
+    database: passwd
+    key: postgres
+
+- name: Pull the published PostgreSQL and Patroni image
+  community.docker.docker_image:
+    name: "{{ patroni_image }}"
+    source: pull
+
+- name: Read PostgreSQL and Patroni versions in the image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --entrypoint
+      - /bin/sh
+      - "{{ patroni_image }}"
+      - -ec
+      - /usr/lib/postgresql/16/bin/postgres --version && patroni --version
+  register: pg_image_versions
+  changed_when: false
+
+- name: Require PostgreSQL 16 and Patroni 4 in the image
+  ansible.builtin.assert:
+    that:
+      - pg_image_versions.stdout_lines[0] is search('PostgreSQL\) 16\.')
+      - pg_image_versions.stdout_lines[1].split()[-1] is version('4.0', '>=')

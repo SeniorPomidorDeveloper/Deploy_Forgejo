@@ -1,8 +1,18 @@
 ---
+- name: Pull the KeyDB image with retries
+  community.docker.docker_image:
+    name: "{{ keydb_image }}"
+    source: pull
+  register: keydb_image_pull
+  until: keydb_image_pull is succeeded
+  retries: 5
+  delay: 15
+
 - name: Start this KeyDB member
   community.docker.docker_container:
     name: bdz-keydb
     image: "{{ keydb_image }}"
+    pull: never
     network_mode: host
     restart_policy: unless-stopped
     command: [keydb-server, /data/keydb.conf]

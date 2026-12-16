@@ -1,0 +1,61 @@
+---
+- name: Read the base Patroni configuration
+  ansible.builtin.slurp:
+    src: /var/lib/bdz-images/patroni.yml
+  register: patroni_base_config
+  no_log: true
+
+- name: Read PostgreSQL credentials for the initial Patroni configuration
+  ansible.builtin.slurp:
+    src: "/run/bdz-ha/{{ item }}"
+  loop:
+    - pg_superuser_password
+    - pg_replication_password
+  register: patroni_credentials
+  no_log: true
+
+- name: Write the initial runtime Patroni configuration
+  ansible.builtin.copy:
+    dest: /run/bdz-ha/patroni.yml
+    owner: postgres
+    group: postgres
+    mode: "0600"
+    content: "{{ patroni_runtime_config | to_nice_yaml(indent=2, sort_keys=true) }}"
+  vars:
+    patroni_runtime_config: >-
+      {{ (patroni_base_config.content | b64decode | from_yaml) | combine(
+        {'postgresql': {'authentication': {
+          'superuser': {'username': 'postgres', 'password': patroni_credentials.results[0].content | b64decode | trim},
+          'replication': {'username': 'replicator', 'password': patroni_credentials.results[1].content | b64decode | trim}
+        }}}, recursive=true) }}
+  no_log: true
+
+- name: Start this PostgreSQL and Patroni container
+  community.docker.docker_container:
+    name: bdz-patroni
+    image: "{{ patroni_image }}"
+    pull: never
+    network_mode: host
+    restart_policy: unless-stopped
+    stop_timeout: 60
+    state: started
+    user: "0"
+    entrypoint: [/bin/sh, -ec]
+    command_handling: correct
+    command:
+      - |
+        if [ "$(id -g postgres)" != "$BDZ_POSTGRES_GID" ]; then
+          groupmod -g "$BDZ_POSTGRES_GID" postgres
+        fi
+        if [ "$(id -u postgres)" != "$BDZ_POSTGRES_UID" ]; then
+          usermod -u "$BDZ_POSTGRES_UID" -g postgres postgres
+        fi
+        exec setpriv --reuid=postgres --regid=postgres --init-groups patroni /run/bdz-ha/patroni.yml
+    env:
+      BDZ_POSTGRES_UID: "{{ ansible_facts.getent_passwd.postgres[1] | string }}"
+      BDZ_POSTGRES_GID: "{{ ansible_facts.getent_passwd.postgres[2] | string }}"
+    volumes:
+      - /var/lib/bdz-postgres:/var/lib/postgresql/16/bdz
+      - /run/postgresql:/var/run/postgresql
+      - /run/bdz-ha:/run/bdz-ha
+  register: patroni_container

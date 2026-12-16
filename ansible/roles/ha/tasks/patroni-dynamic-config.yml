@@ -1,0 +1,45 @@
+---
+- name: Validate Patroni failover timing
+  ansible.builtin.assert:
+    that:
+      - patroni_loop_wait | int >= 1
+      - patroni_retry_timeout | int >= 3
+      - patroni_ttl | int >= 20
+      - patroni_loop_wait | int + 2 * (patroni_retry_timeout | int) <= patroni_ttl | int
+  run_once: true
+
+- name: Read current Patroni dynamic configuration
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:8008/config"
+    return_content: true
+    status_code: 200
+  register: patroni_dynamic_config
+  until: patroni_dynamic_config.status | default(0) == 200
+  retries: 20
+  delay: 3
+  run_once: true
+
+- name: Update Patroni failover timing in the DCS
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - bdz-patroni
+      - patronictl
+      - -c
+      - /run/bdz-ha/patroni.yml
+      - edit-config
+      - --set
+      - "ttl={{ patroni_ttl }}"
+      - --set
+      - "loop_wait={{ patroni_loop_wait }}"
+      - --set
+      - "retry_timeout={{ patroni_retry_timeout }}"
+      - --force
+      - bdz-postgres
+  when: >-
+    patroni_dynamic_config.json.ttl | int != patroni_ttl | int or
+    patroni_dynamic_config.json.loop_wait | int != patroni_loop_wait | int or
+    patroni_dynamic_config.json.retry_timeout | int != patroni_retry_timeout | int
+  changed_when: true
+  run_once: true

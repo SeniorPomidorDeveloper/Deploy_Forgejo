@@ -1,53 +1,37 @@
 ---
-- name: Read installed PostgreSQL and Patroni package versions
-  ansible.builtin.command:
-    argv: [dpkg-query, -W, "-f=${Version}", "{{ item.key }}"]
-  loop: "{{ rolling_postgres_packages | dict2items }}"
-  register: installed_packages
-  changed_when: false
+- name: Inspect the running PostgreSQL container
+  community.docker.docker_container_info:
+    name: bdz-patroni
+  register: pg_running
 
-- name: Update this member only when package versions differ
-  when: (installed_packages.results | map(attribute='stdout') | list) != (rolling_postgres_packages.values() | list)
+- name: Inspect the desired PostgreSQL image
+  community.docker.docker_image_info:
+    name: "{{ patroni_image }}"
+  register: pg_desired
+
+- name: Replace this PostgreSQL image after moving writes away
+  when: pg_running.container.Image != pg_desired.images[0].Id
   block:
+    - name: Read the version in the running PostgreSQL container
+      ansible.builtin.command:
+        argv: [docker, exec, bdz-patroni, /usr/lib/postgresql/16/bin/postgres, --version]
+      register: pg_current_version
+      changed_when: false
+
+    - name: Prevent an unintended downgrade of PostgreSQL
+      ansible.builtin.assert:
+        that: pg_image_versions.stdout_lines[0].split()[2] is version(pg_current_version.stdout.split()[2], '>=')
+
     - ansible.builtin.include_tasks: postgres-replicas.yml
 
-    - name: Check whether this member is PostgreSQL primary
-      ansible.builtin.uri:
-        url: "http://{{ private_ip }}:8008/primary"
-        status_code: [200, 503]
-      register: local_pg_role
+    - ansible.builtin.include_tasks: postgres-switchover.yml
+      vars:
+        pg_psql: [docker, exec, --user, postgres, bdz-patroni, /usr/lib/postgresql/16/bin/psql]
+        pg_psql_user: root
+        pg_ctl: [docker, exec, bdz-patroni, patronictl, -c, /run/bdz-ha/patroni.yml]
 
-    - name: Choose a synchronous standby for a controlled switchover
-      ansible.builtin.command:
-        argv: [psql, -AtX, -d, postgres, -c, "SELECT application_name FROM pg_stat_replication WHERE state = 'streaming' AND sync_state IN ('sync','quorum') ORDER BY replay_lsn DESC NULLS LAST LIMIT 1"]
-      become_user: postgres
-      register: pg_candidate
-      changed_when: false
-      failed_when: pg_candidate.rc != 0 or pg_candidate.stdout not in groups['managers']
-      when: local_pg_role.status == 200
-
-    - name: Switch PostgreSQL primary to the synchronous standby
-      ansible.builtin.command:
-        argv: [patronictl, -c, /etc/bdz-patroni.yml, switchover, --leader, "{{ inventory_hostname }}", --candidate, "{{ pg_candidate.stdout }}", --force, bdz-postgres]
-      when: local_pg_role.status == 200
-
-    - name: Confirm this node is a standby before upgrading
-      ansible.builtin.uri:
-        url: "http://{{ private_ip }}:8008/replica?lag=16MB"
-      register: pg_old_primary
-      until: pg_old_primary.status == 200
-      retries: 30
-      delay: 3
-
-    - name: Apply exact package versions without package-triggered restarts
-      ansible.builtin.apt:
-        name: "{{ (rolling_postgres_packages.keys() | zip(rolling_postgres_packages.values()) | map('join', '=') | list) }}"
-        update_cache: true
-        policy_rc_d: 101
-
-    - name: Restart the updated standby
-      ansible.builtin.systemd:
-        name: bdz-patroni
-        state: restarted
+    - ansible.builtin.include_role:
+        name: ha
+        tasks_from: postgres-member
 
     - ansible.builtin.include_tasks: postgres-replicas.yml

@@ -1,13 +1,23 @@
 ---
 - name: Wait until PostgreSQL can commit synchronously
   ansible.builtin.command:
-    argv: [/usr/bin/psql, -AtX, -d, postgres, -c, "SELECT EXISTS (SELECT 1 FROM pg_stat_replication WHERE sync_state IN ('quorum', 'sync'));"]
-  become_user: postgres
+    argv: [docker, exec, --user, postgres, bdz-patroni, /usr/lib/postgresql/16/bin/psql, -AtX, -d, postgres, -c, "SELECT EXISTS (SELECT 1 FROM pg_stat_replication WHERE sync_state IN ('quorum', 'sync'));"]
   register: pg_sync_replica
   until: pg_sync_replica.stdout | default('') == 't'
   retries: 40
   delay: 3
   changed_when: false
+
+- name: Wait for Patroni to register a synchronous failover candidate
+  ansible.builtin.uri:
+    url: "http://{{ private_ip }}:8008/cluster"
+  register: pg_cluster
+  until: >-
+    (pg_cluster.json.members | default([])
+     | selectattr('role', 'in', ['sync_standby', 'quorum_standby'])
+     | selectattr('state', 'in', ['streaming', 'running']) | list | length) > 0
+  retries: 40
+  delay: 3
 
 - name: Provision isolated databases and roles
   ansible.builtin.include_tasks: provision-database.yml
