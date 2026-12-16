@@ -6,6 +6,8 @@ services:
     command:
       - --providers.swarm.exposedbydefault=false
       - --providers.swarm.network={{ stack_name }}_frontend
+      - --providers.swarm.refreshseconds=1s
+      - --providers.providersThrottleDuration=1s
       - --providers.file.filename=/etc/traefik/tls.yml
       - --entrypoints.websecure.address=:443
       - --entrypoints.ssh.address=:2222
@@ -71,7 +73,8 @@ services:
       FORGEJO__server__SSH_LISTEN_PORT: "2222"
       FORGEJO__server__SSH_SERVER_HOST_KEYS: /run/secrets/bdz_ssh_key
       FORGEJO__server__LFS_START_SERVER: "true"
-      FORGEJO__repository__ROOT: /repositories
+      FORGEJO__repository__ROOT: /bdz-storage/{{ juicefs_mount | basename }}/repositories
+      BDZ_REPOSITORY_MOUNT: /bdz-storage/{{ juicefs_mount | basename }}
       FORGEJO__storage__STORAGE_TYPE: minio
       FORGEJO__storage__MINIO_ENDPOINT: "{{ backend_vip }}:9000"
       FORGEJO__storage__MINIO_BUCKET: forgejo
@@ -95,8 +98,10 @@ services:
       - "pg-rw:{{ backend_vip }}"
     volumes:
       - type: bind
-        source: {{ juicefs_mount }}/repositories
-        target: /repositories
+        source: {{ juicefs_mount | dirname }}
+        target: /bdz-storage
+        bind:
+          propagation: rslave
       - type: tmpfs
         target: /run/forgejo
     networks:
@@ -132,6 +137,9 @@ services:
         traefik.http.routers.forgejo.tls: "true"
         traefik.http.services.forgejo.loadbalancer.server.port: "3000"
         traefik.http.services.forgejo.loadbalancer.healthcheck.path: /api/healthz
+        traefik.http.services.forgejo.loadbalancer.healthcheck.interval: 1s
+        traefik.http.services.forgejo.loadbalancer.healthcheck.unhealthyinterval: 1s
+        traefik.http.services.forgejo.loadbalancer.healthcheck.timeout: 1s
         traefik.tcp.routers.git-ssh.rule: "HostSNI(`*`)"
         traefik.tcp.routers.git-ssh.service: git-ssh
         traefik.tcp.routers.git-ssh.entrypoints: ssh

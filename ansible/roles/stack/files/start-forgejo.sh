@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-awk '$5 == "/repositories" && / - fuse\.juicefs / { found = 1 } END { exit !found }' /proc/self/mountinfo
-probe=$(su-exec git mktemp /repositories/.start.XXXXXX)
+awk -v mount="$BDZ_REPOSITORY_MOUNT" '$5 == mount && / - fuse\.juicefs / { found = 1 } END { exit !found }' /proc/self/mountinfo
+probe=$(su-exec git mktemp "$BDZ_REPOSITORY_MOUNT/repositories/.start.XXXXXX")
 trap 'rm -f "$probe"' EXIT
 su-exec git sh -ec 'printf bdz > "$1"; test "$(cat "$1")" = bdz' sh "$probe"
 rm -f "$probe"

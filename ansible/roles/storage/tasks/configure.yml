@@ -42,12 +42,16 @@
 - name: Format the JuiceFS volume once
   ansible.builtin.shell: |
     set -e
-    export META_PASSWORD="$(cat /run/bdz-ha/juicefs_db_password)"
-    if /usr/local/bin/juicefs status {{ juicefs_meta_url | quote }} >/dev/null 2>&1; then
-      exit 0
-    fi
-    /usr/local/bin/juicefs format --storage s3 --bucket {{ (garage_endpoint + '/juicefs') | quote }} {{ juicefs_meta_url | quote }} bdz
-    echo formatted
+    docker run --rm --network host --entrypoint /bin/sh \
+      -v /run/bdz-ha:/run/bdz-ha:ro --env ACCESS_KEY --env SECRET_KEY --env AWS_REGION \
+      {{ juicefs_image | quote }} -ec '
+        export META_PASSWORD="$(cat /run/bdz-ha/juicefs_db_password)"
+        if juicefs status "$1" >/dev/null 2>&1; then
+          exit 0
+        fi
+        juicefs format --storage s3 --bucket "$2" "$1" bdz
+        echo formatted
+      ' juicefs {{ juicefs_meta_url | quote }} {{ (garage_endpoint + '/juicefs') | quote }}
   args:
     executable: /bin/bash
   environment:

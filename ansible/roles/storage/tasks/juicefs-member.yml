@@ -1,0 +1,54 @@
+---
+- name: Share the JuiceFS mount parent with the Docker mount namespace
+  ansible.posix.mount:
+    src: "{{ juicefs_mount | dirname }}"
+    path: "{{ juicefs_mount | dirname }}"
+    fstype: none
+    opts: bind,rshared
+    dump: "0"
+    passno: "0"
+    state: mounted
+
+- name: Make the JuiceFS mount parent recursively shared
+  ansible.builtin.command:
+    argv: [mount, --make-rshared, "{{ juicefs_mount | dirname }}"]
+  changed_when: false
+
+- name: Prepare the local JuiceFS mount path
+  ansible.builtin.file:
+    path: "{{ juicefs_mount }}"
+    state: directory
+    mode: "0755"
+
+- name: Run the JuiceFS mount on this node
+  community.docker.docker_container:
+    name: bdz-juicefs
+    image: "{{ juicefs_image }}"
+    network_mode: host
+    capabilities: [SYS_ADMIN]
+    pull: never
+    devices: [/dev/fuse:/dev/fuse]
+    security_opts: [apparmor=unconfined]
+    restart_policy: unless-stopped
+    stop_timeout: 30
+    state: started
+    entrypoint: [/bin/sh, -ec]
+    command_handling: correct
+    command:
+      - |
+        until [ -r /run/bdz-ha/juicefs_db_password ]; do
+          sleep 2
+        done
+        mount_path={{ juicefs_mount | quote }}
+        if awk -v path="$mount_path" '$5 == path && / - fuse[.]juicefs / { found = 1 } END { exit !found }' /proc/self/mountinfo; then
+          juicefs umount --force "$mount_path"
+        fi
+        META_PASSWORD="$(cat /run/bdz-ha/juicefs_db_password)"
+        export META_PASSWORD
+        exec juicefs mount --no-usage-report --cache-size=256 --buffer-size=64 -o allow_other {{ juicefs_meta_url | quote }} {{ juicefs_mount | quote }}
+    env:
+      AWS_REGION: "{{ garage_region }}"
+    volumes:
+      - "/run/bdz-ha:/run/bdz-ha:ro"
+      - "{{ juicefs_mount | dirname }}:{{ juicefs_mount | dirname }}:rshared"
+      - /var/jfsCache:/var/jfsCache

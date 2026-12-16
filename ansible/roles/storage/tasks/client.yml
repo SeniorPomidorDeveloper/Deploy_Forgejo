@@ -1,28 +1,11 @@
 ---
-- name: Install FUSE
-  ansible.builtin.apt:
-    name: fuse3
+- name: Enable the host FUSE kernel module
+  community.general.modprobe:
+    name: fuse
     state: present
+    persistent: present
 
-- name: Create the JuiceFS install directory
-  ansible.builtin.file:
-    path: "/opt/juicefs-{{ juicefs_version }}"
-    state: directory
-    mode: "0755"
-
-- name: Install the pinned JuiceFS binary
-  ansible.builtin.unarchive:
-    src: "https://github.com/juicedata/juicefs/releases/download/v{{ juicefs_version }}/juicefs-{{ juicefs_version }}-linux-amd64.tar.gz"
-    dest: "/opt/juicefs-{{ juicefs_version }}"
-    remote_src: true
-    creates: "/opt/juicefs-{{ juicefs_version }}/juicefs"
-  register: juicefs_download
-  retries: 4
-  delay: 10
-  until: juicefs_download is succeeded
-
-- name: Select the installed JuiceFS version
-  ansible.builtin.file:
-    src: "/opt/juicefs-{{ juicefs_version }}/juicefs"
-    dest: /usr/local/bin/juicefs
-    state: link
+- name: Pull the JuiceFS client image
+  community.docker.docker_image:
+    name: "{{ juicefs_image }}"
+    source: pull

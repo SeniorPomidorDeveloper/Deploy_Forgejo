@@ -1,21 +1,4 @@
 ---
-- name: Ensure the mount point exists
-  ansible.builtin.command: "mkdir -p {{ juicefs_mount }}"
-  changed_when: false
-
-- name: Install the JuiceFS mount unit
-  ansible.builtin.template:
-    src: bdz-juicefs.service.j2
-    dest: /etc/systemd/system/bdz-juicefs.service
-    mode: "0644"
-
-- name: Start the shared filesystem
-  ansible.builtin.systemd:
-    name: bdz-juicefs
-    daemon_reload: true
-    enabled: true
-    state: started
-
 - name: Verify the shared FUSE mount
   ansible.builtin.command: "findmnt -rn -M {{ juicefs_mount }} -t fuse.juicefs"
   register: juicefs_ready
