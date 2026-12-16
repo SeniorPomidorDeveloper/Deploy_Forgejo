@@ -58,6 +58,7 @@
     mode: "0750"
   loop:
     - /var/lib/bdz-etcd
+    - /var/lib/bdz-keydb
     - /var/lib/bdz-redis
     - /var/lib/bdz-sentinel
 

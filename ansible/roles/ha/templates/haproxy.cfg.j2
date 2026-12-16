@@ -16,11 +16,14 @@ listen pg-rw
     server {{ node }} {{ hostvars[node].node_ip }}:5432 check port 8008 inter 1s fall 2 rise 1 on-marked-down shutdown-sessions
 {% endfor %}
 
-listen redis-sentinel
-    bind {{ private_ip }}:26380
-    bind {{ backend_vip }}:26380
+listen keydb
+    bind {{ private_ip }}:16379
+    bind {{ backend_vip }}:16379
+    option tcp-check
+    tcp-check send PING\r\n
+    tcp-check expect string +PONG
 {% for node in groups['managers'] %}
-    server {{ node }} {{ hostvars[node].node_ip }}:26379 check
+    server {{ node }} {{ hostvars[node].node_ip }}:6380 check inter 2s fall 2 rise 2 on-marked-down shutdown-sessions{{ ' backup' if not loop.first else '' }}
 {% endfor %}
 
 listen garage-s3

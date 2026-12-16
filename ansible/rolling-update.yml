@@ -13,7 +13,7 @@
           - item is regex(':[^:]+$|@sha256:[a-f0-9]{64}$')
           - not item.endswith(':latest')
         fail_msg: Bring all three managers online and use explicit image versions before updating.
-      loop: "{{ [etcd_image, redis_image, garage_image, forgejo_image, traefik_image, loki_image, prometheus_image, grafana_image, alloy_image, node_exporter_image, cadvisor_image] }}"
+      loop: "{{ [etcd_image, redis_image, keydb_image, garage_image, forgejo_image, traefik_image, loki_image, prometheus_image, grafana_image, alloy_image, node_exporter_image, cadvisor_image] }}"
       run_once: true
 
     - ansible.builtin.assert:
@@ -52,7 +52,7 @@
         tasks_from: postgres
       when: rolling_postgres_packages is defined
 
-- name: Update Redis and Sentinel one member at a time
+- name: Update KeyDB one member at a time
   hosts: reachable_managers
   gather_facts: false
   become: true
@@ -61,7 +61,7 @@
   tasks:
     - ansible.builtin.import_role:
         name: rolling
-        tasks_from: redis
+        tasks_from: keydb
 
 - name: Update Garage one member at a time and wait for replica recovery
   hosts: reachable_managers

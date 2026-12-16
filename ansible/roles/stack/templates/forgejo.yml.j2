@@ -64,9 +64,9 @@ services:
       FORGEJO__server__SSH_DOMAIN: "{{ public_vip }}"
       FORGEJO__server__SSH_PORT: "{{ forgejo_ssh_port }}"
       FORGEJO__cache__ADAPTER: redis
-      FORGEJO__cache__HOST: "redis+sentinel://{{ backend_vip }}:26380/0?mastername=bdz"
+      FORGEJO__cache__HOST: "redis://{{ backend_vip }}:16379/0"
       FORGEJO__session__PROVIDER: redis
-      FORGEJO__session__PROVIDER_CONFIG: "redis+sentinel://{{ backend_vip }}:26380/1?mastername=bdz"
+      FORGEJO__session__PROVIDER_CONFIG: "redis://{{ backend_vip }}:16379/1"
       FORGEJO__server__START_SSH_SERVER: "true"
       FORGEJO__server__SSH_LISTEN_PORT: "2222"
       FORGEJO__server__SSH_SERVER_HOST_KEYS: /run/secrets/bdz_ssh_key
@@ -77,7 +77,7 @@ services:
       FORGEJO__storage__MINIO_BUCKET: forgejo
       FORGEJO__storage__MINIO_LOCATION: "{{ garage_region }}"
       FORGEJO__queue__TYPE: redis
-      FORGEJO__queue__CONN_STR: "redis+sentinel://{{ backend_vip }}:26380/2?mastername=bdz"
+      FORGEJO__queue__CONN_STR: "redis://{{ backend_vip }}:16379/2"
       FORGEJO__indexer__ISSUE_INDEXER_TYPE: db
       FORGEJO__indexer__REPO_INDEXER_ENABLED: "false"
       FORGEJO__cron__ENABLED: "false"

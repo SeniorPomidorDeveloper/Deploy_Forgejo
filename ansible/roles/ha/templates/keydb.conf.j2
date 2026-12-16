@@ -1,0 +1,11 @@
+bind {{ private_ip }}
+protected-mode no
+port 6380
+dir /data
+appendonly yes
+active-replica yes
+multi-master yes
+server-threads 1
+{% for node in groups['managers'] if node != inventory_hostname %}
+replicaof {{ hostvars[node].node_ip }} 6380
+{% endfor %}

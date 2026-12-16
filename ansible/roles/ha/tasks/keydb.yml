@@ -1,0 +1,31 @@
+---
+- name: Configure the KeyDB active replication member
+  ansible.builtin.template:
+    src: keydb.conf.j2
+    dest: /var/lib/bdz-keydb/keydb.conf
+    mode: "0644"
+  register: keydb_configuration
+
+- name: Start the KeyDB member
+  ansible.builtin.import_tasks: keydb-member.yml
+
+- name: Wait for KeyDB to accept commands
+  ansible.builtin.command:
+    argv: [docker, exec, bdz-keydb, keydb-cli, -h, "{{ private_ip }}", -p, "6380", ping]
+  register: keydb_ping
+  until: keydb_ping.stdout | trim == 'PONG'
+  retries: 30
+  delay: 3
+  changed_when: false
+
+- name: Wait for connections between reachable KeyDB members
+  ansible.builtin.shell: |
+    set -o pipefail
+    docker exec bdz-keydb keydb-cli -h {{ private_ip | quote }} -p 6380 INFO replication | tr -d '\r' | grep -c '^slave[0-9].*state=online' | awk -v expected={{ groups['reachable_managers'] | length - 1 }} '$1 >= expected {found=1} END {exit !found}'
+  args:
+    executable: /bin/bash
+  register: keydb_replication
+  until: keydb_replication.rc == 0
+  retries: 60
+  delay: 3
+  changed_when: false

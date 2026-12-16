@@ -1,0 +1,11 @@
+---
+- name: Start this KeyDB member
+  community.docker.docker_container:
+    name: bdz-keydb
+    image: "{{ keydb_image }}"
+    network_mode: host
+    restart_policy: unless-stopped
+    command: [keydb-server, /data/keydb.conf]
+    restart: "{{ keydb_configuration.changed | default(false) }}"
+    volumes:
+      - /var/lib/bdz-keydb:/data

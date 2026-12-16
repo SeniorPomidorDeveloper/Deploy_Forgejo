@@ -18,6 +18,7 @@ swarm_networks:
     internal: true
 forgejo_image: codeberg.org/forgejo/forgejo:15.0.10
 redis_image: redis:7.4.12-alpine3.22
+keydb_image: eqalpha/keydb:x86_64_v6.3.4
 forgejo_admin_user: forgejo_admin
 forgejo_admin_email: admin@example.local
 forgejo_http_port: 3000

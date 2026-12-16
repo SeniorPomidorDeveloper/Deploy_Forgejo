@@ -53,8 +53,8 @@
 - name: Synchronize Patroni credentials and reload its configuration
   ansible.builtin.import_tasks: patroni-credentials.yml
 
-- name: Bootstrap Redis and Sentinel
-  ansible.builtin.import_tasks: redis.yml
+- name: Start active KeyDB members
+  ansible.builtin.import_tasks: keydb.yml
 
 - name: Configure HAProxy for PostgreSQL and Sentinel
   ansible.builtin.template:

@@ -1,0 +1,11 @@
+---
+- name: Wait for all KeyDB replication links before the update
+  ansible.builtin.include_tasks: keydb-health.yml
+
+- name: Update this KeyDB member
+  ansible.builtin.import_role:
+    name: ha
+    tasks_from: keydb-member
+
+- name: Wait for all KeyDB replication links after the update
+  ansible.builtin.include_tasks: keydb-health.yml

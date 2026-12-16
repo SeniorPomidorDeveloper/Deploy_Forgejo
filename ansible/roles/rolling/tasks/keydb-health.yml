@@ -1,0 +1,13 @@
+---
+- name: Wait for both KeyDB peers to connect
+  ansible.builtin.shell: |
+    set -o pipefail
+    docker exec bdz-keydb keydb-cli -h {{ hostvars[item].private_ip | quote }} -p 6380 INFO replication | tr -d '\r' | grep -c '^slave[0-9].*state=online' | grep -Fx 2
+  args:
+    executable: /bin/bash
+  loop: "{{ groups['managers'] }}"
+  register: rolling_keydb_health
+  until: rolling_keydb_health.rc == 0
+  retries: 60
+  delay: 3
+  changed_when: false
